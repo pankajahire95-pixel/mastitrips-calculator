@@ -1,7 +1,17 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { PackageData, PricingSettings, RoomAllocation } from './types';
+import { PackageData, PricingSettings, RoomAllocation, MasterHotel } from './types';
 import { calculateMasterPackageCost, generateSmartWarnings } from './engine/calculator';
 import { loadActivePackage, saveActivePackage, savePackageToLibrary, getSavedPackagesList } from './utils/storage';
+import { loadMasterHotels, saveMasterHotels } from './utils/hotelMasterStorage';
+import {
+  CloudSyncConfig,
+  CloudSyncStatus,
+  isCloudConfigured,
+  loadCloudSyncConfig,
+  pullMasterHotelsFromCloud,
+  pushMasterHotelsToCloud,
+  saveCloudSyncConfig,
+} from './utils/hotelMasterCloud';
 import { getEmptyPackage, getRajasthanDemoPackage } from './demo/sampleData';
 import { formatINR, generateUniqueId, parsePositiveNumber } from './utils/formatters';
 import { printIsolatedCostingSheet } from './utils/printManager';
@@ -18,7 +28,12 @@ import {
   SlidersHorizontal,
   Settings,
   Printer,
-  X
+  X,
+  CheckCircle2,
+  MapPin,
+  Calendar,
+  Users,
+  Copy
 } from 'lucide-react';
 
 import { Header } from './components/Header';
@@ -35,6 +50,8 @@ import { LiveSummary } from './components/LiveSummary';
 import { CostBreakdownModal } from './components/CostBreakdownModal';
 import { CalculationExplanationModal } from './components/CalculationExplanationModal';
 import { SavedPackagesModal } from './components/SavedPackagesModal';
+import { HotelMasterModal } from './components/HotelMasterModal';
+import { WhatsAppQuoteModal } from './components/WhatsAppQuoteModal';
 import { PrintCostingSheet } from './components/PrintCostingSheet';
 import { PinGate } from './components/PinGate';
 
@@ -54,11 +71,96 @@ export const App: React.FC = () => {
   const [isTopPanelCollapsed, setIsTopPanelCollapsed] = useState(false);
   const [showPaxRules, setShowPaxRules] = useState(false);
 
-  // Modals state
+  // Modals & notifications state
   const [isBreakdownOpen, setIsBreakdownOpen] = useState(false);
   const [isAuditOpen, setIsAuditOpen] = useState(false);
   const [isSavedListOpen, setIsSavedListOpen] = useState(false);
+  const [isHotelMasterOpen, setIsHotelMasterOpen] = useState(false);
+  const [isWhatsAppOpen, setIsWhatsAppOpen] = useState(false);
   const [isMobileSummaryOpen, setIsMobileSummaryOpen] = useState(false);
+  const [masterHotels, setMasterHotels] = useState<MasterHotel[]>(() => loadMasterHotels());
+  const [cloudConfig, setCloudConfig] = useState<CloudSyncConfig>(() => loadCloudSyncConfig());
+  const [cloudStatus, setCloudStatus] = useState<CloudSyncStatus>(() =>
+    isCloudConfigured(loadCloudSyncConfig()) ? 'syncing' : 'local'
+  );
+  const [cloudError, setCloudError] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const t = setTimeout(() => setToastMessage(null), 3200);
+    return () => clearTimeout(t);
+  }, [toastMessage]);
+
+  const syncWithCloud = useCallback(
+    async (cfg: CloudSyncConfig, localFallback: MasterHotel[]) => {
+      if (!isCloudConfigured(cfg)) {
+        setCloudStatus('local');
+        setCloudError(null);
+        return;
+      }
+      setCloudStatus('syncing');
+      setCloudError(null);
+      try {
+        const remote = await pullMasterHotelsFromCloud(cfg);
+        if (remote && remote.length > 0) {
+          setMasterHotels(remote);
+          saveMasterHotels(remote);
+        } else {
+          await pushMasterHotelsToCloud(cfg, localFallback);
+        }
+        setCloudStatus('synced');
+      } catch (err) {
+        setCloudStatus('error');
+        setCloudError(err instanceof Error ? err.message : 'Cloud sync failed');
+      }
+    },
+    []
+  );
+
+  // Pull latest Hotel Master from cloud on initial load
+  useEffect(() => {
+    if (isCloudConfigured(cloudConfig)) {
+      void syncWithCloud(cloudConfig, masterHotels);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleMasterHotelsChange = useCallback(
+    (nextHotels: MasterHotel[]) => {
+      setMasterHotels(nextHotels);
+      saveMasterHotels(nextHotels);
+      if (isCloudConfigured(cloudConfig)) {
+        setCloudStatus('syncing');
+        setCloudError(null);
+        pushMasterHotelsToCloud(cloudConfig, nextHotels)
+          .then(() => setCloudStatus('synced'))
+          .catch((err) => {
+            setCloudStatus('error');
+            setCloudError(err instanceof Error ? err.message : 'Cloud push failed');
+          });
+      }
+    },
+    [cloudConfig]
+  );
+
+  const handleSaveCloudConfig = useCallback(
+    async (nextConfig: CloudSyncConfig) => {
+      setCloudConfig(nextConfig);
+      saveCloudSyncConfig(nextConfig);
+      await syncWithCloud(nextConfig, masterHotels);
+      if (isCloudConfigured(nextConfig)) {
+        showToast('Cloud sync configured and synced');
+      } else {
+        showToast('Switched Hotel Master to local offline mode');
+      }
+    },
+    [masterHotels, showToast, syncWithCloud]
+  );
 
   // Master calculation results (memoized for instantaneous UI updates)
   const calculation = useMemo(() => calculateMasterPackageCost(packageData), [packageData]);
@@ -87,6 +189,8 @@ export const App: React.FC = () => {
         setIsBreakdownOpen(false);
         setIsAuditOpen(false);
         setIsSavedListOpen(false);
+        setIsHotelMasterOpen(false);
+        setIsWhatsAppOpen(false);
         return;
       }
 
@@ -121,8 +225,8 @@ export const App: React.FC = () => {
     savePackageToLibrary(packageData);
     setSavedCount(getSavedPackagesList().length);
     setSaveStatus('saved');
-    alert(`"${packageData.packageDetails.packageName}" saved to library!`);
-  }, [packageData]);
+    showToast(`Saved "${packageData.packageDetails.packageName || 'Untitled Package'}" to library`);
+  }, [packageData, showToast]);
 
   const handleDuplicatePackage = useCallback(() => {
     const dup: PackageData = {
@@ -183,23 +287,25 @@ export const App: React.FC = () => {
           setSavedCount(getSavedPackagesList().length);
           setIsSavedListOpen(true);
         }}
+        onOpenHotelMaster={() => setIsHotelMasterOpen(true)}
         onDuplicate={handleDuplicatePackage}
         onReset={handleResetPackage}
         onLoadDemo={handleLoadDemo}
         onPrint={handlePrint}
         saveStatus={saveStatus}
         savedCount={savedCount}
+        masterHotelCount={masterHotels.filter((h) => h.isActive).length}
       />
 
       {/* 2. Main Workstation Area */}
-      <main className="flex-1 max-w-[1720px] w-full mx-auto px-2 sm:px-3 py-2 pb-24 lg:pb-2 no-print">
+      <main className="flex-1 max-w-[1600px] w-full mx-auto px-2.5 sm:px-6 py-2.5 sm:py-4 pb-24 lg:pb-6 no-print">
         
         {/* Smart Warnings Checklist */}
         <SmartWarningsBanner warnings={smartWarnings} />
 
         {/* Tour & Pax Configuration Cards (Equal 50/50 Desktop Size) */}
-        {!isTopPanelCollapsed && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-2.5 items-stretch">
+        {!isTopPanelCollapsed ? (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-3 items-stretch">
             <div className="w-full h-full flex flex-col">
               <PackageDetailsSection
                 packageDetails={packageData.packageDetails}
@@ -213,33 +319,71 @@ export const App: React.FC = () => {
               />
             </div>
           </div>
+        ) : (
+          /* CRM Compact Record Context Strip when collapsed */
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xs px-4 py-2.5 mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <span className="font-bold text-slate-900 text-sm font-brand">
+                {packageData.packageDetails.packageName || 'Untitled Package'}
+              </span>
+              {packageData.packageDetails.destination && (
+                <span className="inline-flex items-center gap-1 text-slate-600 font-medium bg-slate-100 px-2 py-0.5 rounded-md">
+                  <MapPin className="w-3.5 h-3.5 text-blue-600" />
+                  {packageData.packageDetails.destination}
+                </span>
+              )}
+              {packageData.packageDetails.travelDate && (
+                <span className="inline-flex items-center gap-1 text-slate-600 font-medium bg-slate-100 px-2 py-0.5 rounded-md">
+                  <Calendar className="w-3.5 h-3.5 text-indigo-600" />
+                  {packageData.packageDetails.travelDate}
+                </span>
+              )}
+              <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 font-bold border border-blue-200/80">
+                {packageData.packageDetails.nights || 0}N / {packageData.packageDetails.days || 1}D
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900 text-white font-bold">
+                <Users className="w-3.5 h-3.5 text-blue-400" />
+                {calculation.totalPax} Pax ({calculation.adultEquivalent.toFixed(2)} Equiv)
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsTopPanelCollapsed(false)}
+              className="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1 transition cursor-pointer"
+            >
+              <span>Edit Tour & Pax</span>
+              <ChevronDown className="w-3.5 h-3.5" />
+            </button>
+          </div>
         )}
 
         {/* Minimal Toggle to collapse/expand top header */}
-        <div className="flex justify-end mb-2 -mt-1">
-          <button
-            type="button"
-            onClick={() => setIsTopPanelCollapsed(!isTopPanelCollapsed)}
-            className="text-[11px] font-semibold text-slate-500 hover:text-blue-600 flex items-center gap-1 transition cursor-pointer"
-          >
-            <span>{isTopPanelCollapsed ? 'Expand Tour & Pax Header' : 'Collapse Tour & Pax Header'}</span>
-            {isTopPanelCollapsed ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
-          </button>
-        </div>
+        {!isTopPanelCollapsed && (
+          <div className="flex justify-end mb-3 -mt-1">
+            <button
+              type="button"
+              onClick={() => setIsTopPanelCollapsed(true)}
+              className="text-[11px] font-semibold text-slate-500 hover:text-blue-600 flex items-center gap-1 transition cursor-pointer"
+            >
+              <span>Collapse Tour & Pax Header</span>
+              <ChevronUp className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* 2-Column Responsive Desktop Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start">
           
           {/* Left Column: Interactive Costing Services */}
-          <div className="lg:col-span-8 xl:col-span-8 space-y-2">
+          <div className="lg:col-span-8 xl:col-span-8 space-y-3">
             
-            {/* Interactive Service Tab Bar (Fast Zero-Scroll Switching) */}
-            <div className="bg-white rounded-lg border border-slate-300 p-0.5 shadow-2xs flex items-center justify-between gap-1 overflow-x-auto sticky top-12 z-30 backdrop-blur-md bg-white/95">
-              <div className="flex items-center gap-0.5 min-w-max">
+            {/* Interactive Service Tab Bar (CRM Segmented Tabs) */}
+            <div className="bg-white/95 rounded-xl border border-slate-200 p-1 shadow-xs flex items-center justify-between gap-1 overflow-x-auto sticky top-[49px] sm:top-[53px] z-30 backdrop-blur-md touch-pan-x no-scrollbar">
+              <div className="flex items-center gap-1 min-w-max">
                 <button
                   type="button"
                   onClick={() => setActiveTab('hotels')}
-                  className={`px-2 py-1 rounded text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer ${
                     activeTab === 'hotels'
                       ? 'bg-blue-600 text-white shadow-xs'
                       : 'text-slate-700 hover:bg-slate-100'
@@ -247,7 +391,7 @@ export const App: React.FC = () => {
                 >
                   <Building2 className="w-3.5 h-3.5" />
                   <span>Hotels ({packageData.hotels.length})</span>
-                  <span className={`text-[10px] px-1 rounded font-mono ${activeTab === 'hotels' ? 'bg-blue-700 text-blue-100' : 'bg-slate-100 text-slate-700'}`}>
+                  <span className={`text-[11px] px-1.5 py-0.5 rounded-md font-semibold tabular-nums ${activeTab === 'hotels' ? 'bg-blue-700/80 text-blue-50' : 'bg-slate-100 text-slate-700'}`}>
                     {formatINR(calculation.categoryTotals.hotels)}
                   </span>
                 </button>
@@ -255,7 +399,7 @@ export const App: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveTab('vehicles')}
-                  className={`px-2 py-1 rounded text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer ${
                     activeTab === 'vehicles'
                       ? 'bg-blue-600 text-white shadow-xs'
                       : 'text-slate-700 hover:bg-slate-100'
@@ -263,7 +407,7 @@ export const App: React.FC = () => {
                 >
                   <Car className="w-3.5 h-3.5" />
                   <span>Vehicles ({packageData.vehicles.length})</span>
-                  <span className={`text-[10px] px-1 rounded font-mono ${activeTab === 'vehicles' ? 'bg-blue-700 text-blue-100' : 'bg-slate-100 text-slate-700'}`}>
+                  <span className={`text-[11px] px-1.5 py-0.5 rounded-md font-semibold tabular-nums ${activeTab === 'vehicles' ? 'bg-blue-700/80 text-blue-50' : 'bg-slate-100 text-slate-700'}`}>
                     {formatINR(calculation.categoryTotals.vehicles)}
                   </span>
                 </button>
@@ -271,7 +415,7 @@ export const App: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveTab('meals')}
-                  className={`px-2 py-1 rounded text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer ${
                     activeTab === 'meals'
                       ? 'bg-blue-600 text-white shadow-xs'
                       : 'text-slate-700 hover:bg-slate-100'
@@ -279,7 +423,7 @@ export const App: React.FC = () => {
                 >
                   <UtensilsCrossed className="w-3.5 h-3.5" />
                   <span>Meals ({packageData.meals.length})</span>
-                  <span className={`text-[10px] px-1 rounded font-mono ${activeTab === 'meals' ? 'bg-blue-700 text-blue-100' : 'bg-slate-100 text-slate-700'}`}>
+                  <span className={`text-[11px] px-1.5 py-0.5 rounded-md font-semibold tabular-nums ${activeTab === 'meals' ? 'bg-blue-700/80 text-blue-50' : 'bg-slate-100 text-slate-700'}`}>
                     {formatINR(calculation.categoryTotals.meals)}
                   </span>
                 </button>
@@ -287,7 +431,7 @@ export const App: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveTab('activities')}
-                  className={`px-2 py-1 rounded text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer ${
                     activeTab === 'activities'
                       ? 'bg-blue-600 text-white shadow-xs'
                       : 'text-slate-700 hover:bg-slate-100'
@@ -295,7 +439,7 @@ export const App: React.FC = () => {
                 >
                   <Compass className="w-3.5 h-3.5" />
                   <span>Activities ({packageData.activities.length})</span>
-                  <span className={`text-[10px] px-1 rounded font-mono ${activeTab === 'activities' ? 'bg-blue-700 text-blue-100' : 'bg-slate-100 text-slate-700'}`}>
+                  <span className={`text-[11px] px-1.5 py-0.5 rounded-md font-semibold tabular-nums ${activeTab === 'activities' ? 'bg-blue-700/80 text-blue-50' : 'bg-slate-100 text-slate-700'}`}>
                     {formatINR(calculation.categoryTotals.activities)}
                   </span>
                 </button>
@@ -303,7 +447,7 @@ export const App: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveTab('flights')}
-                  className={`px-2 py-1 rounded text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer ${
                     activeTab === 'flights'
                       ? 'bg-blue-600 text-white shadow-xs'
                       : 'text-slate-700 hover:bg-slate-100'
@@ -311,7 +455,7 @@ export const App: React.FC = () => {
                 >
                   <Plane className="w-3.5 h-3.5" />
                   <span>Flight/Train ({(packageData.flightTrainFares || []).length})</span>
-                  <span className={`text-[10px] px-1 rounded font-mono ${activeTab === 'flights' ? 'bg-blue-700 text-blue-100' : 'bg-slate-100 text-slate-700'}`}>
+                  <span className={`text-[11px] px-1.5 py-0.5 rounded-md font-semibold tabular-nums ${activeTab === 'flights' ? 'bg-blue-700/80 text-blue-50' : 'bg-slate-100 text-slate-700'}`}>
                     {formatINR(calculation.categoryTotals.flightTrainFares)}
                   </span>
                 </button>
@@ -319,7 +463,7 @@ export const App: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveTab('other')}
-                  className={`px-2 py-1 rounded text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer ${
                     activeTab === 'other'
                       ? 'bg-blue-600 text-white shadow-xs'
                       : 'text-slate-700 hover:bg-slate-100'
@@ -327,7 +471,7 @@ export const App: React.FC = () => {
                 >
                   <PlusCircle className="w-3.5 h-3.5" />
                   <span>Other ({packageData.otherServices.length})</span>
-                  <span className={`text-[10px] px-1 rounded font-mono ${activeTab === 'other' ? 'bg-blue-700 text-blue-100' : 'bg-slate-100 text-slate-700'}`}>
+                  <span className={`text-[11px] px-1.5 py-0.5 rounded-md font-semibold tabular-nums ${activeTab === 'other' ? 'bg-blue-700/80 text-blue-50' : 'bg-slate-100 text-slate-700'}`}>
                     {formatINR(calculation.categoryTotals.otherServices)}
                   </span>
                 </button>
@@ -335,7 +479,7 @@ export const App: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveTab('all')}
-                  className={`px-2 py-1 rounded text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer ${
                     activeTab === 'all'
                       ? 'bg-slate-900 text-white shadow-xs'
                       : 'text-slate-700 hover:bg-slate-100'
@@ -356,9 +500,14 @@ export const App: React.FC = () => {
                   pax={packageData.pax}
                   roomAllocation={packageData.roomAllocation || { doubleRooms: 1, tripleRooms: 0, quadRooms: 0 }}
                   packageNights={packageData.packageDetails.nights}
+                  travelDate={packageData.packageDetails.travelDate}
+                  masterHotels={masterHotels}
+                  onChangeMasterHotels={handleMasterHotelsChange}
                   onUpdateRoomAllocation={handleUpdateRoomAllocation}
                   onChangeHotels={(hotels) => setPackageData({ ...packageData, hotels })}
                   onOpenAuditModal={() => setIsAuditOpen(true)}
+                  onOpenMasterModal={() => setIsHotelMasterOpen(true)}
+                  onNotify={showToast}
                 />
               )}
 
@@ -406,7 +555,7 @@ export const App: React.FC = () => {
           </div>
 
           {/* Right Column: Sticky Live Summary & Pricing Engine */}
-          <div className="lg:col-span-4 xl:col-span-4 sticky-sidebar lg:sticky lg:top-14 self-start">
+          <div className="lg:col-span-4 xl:col-span-4 sticky-sidebar lg:sticky lg:top-[54px] self-start">
             <LiveSummary
               calculation={calculation}
               pricingSettings={packageData.pricingSettings}
@@ -414,6 +563,7 @@ export const App: React.FC = () => {
               onUpdatePricing={handleUpdatePricing}
               onOpenBreakdownModal={() => setIsBreakdownOpen(true)}
               onOpenAuditModal={() => setIsAuditOpen(true)}
+              onOpenWhatsAppModal={() => setIsWhatsAppOpen(true)}
               onPrint={handlePrint}
             />
           </div>
@@ -423,7 +573,7 @@ export const App: React.FC = () => {
       </main>
 
       {/* 2.5 Mobile Floating Quotation Bar (< lg screens for Remote Work) */}
-      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 text-white px-3 py-2 shadow-2xl flex items-center justify-between no-print">
+      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 text-white px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl flex items-center justify-between no-print">
         <div className="flex items-center gap-2">
           <div>
             <div className="text-[10px] uppercase font-bold text-slate-400 flex items-center gap-1">
@@ -452,6 +602,14 @@ export const App: React.FC = () => {
           >
             <span>Summary</span>
             <ChevronUp className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsWhatsAppOpen(true)}
+            className="p-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition active:scale-95 cursor-pointer"
+            title="Copy Quotation Text"
+          >
+            <Copy className="w-4 h-4" />
           </button>
           <button
             type="button"
@@ -496,6 +654,10 @@ export const App: React.FC = () => {
                   setIsMobileSummaryOpen(false);
                   setIsAuditOpen(true);
                 }}
+                onOpenWhatsAppModal={() => {
+                  setIsMobileSummaryOpen(false);
+                  setIsWhatsAppOpen(true);
+                }}
                 onPrint={() => {
                   setIsMobileSummaryOpen(false);
                   handlePrint();
@@ -537,11 +699,47 @@ export const App: React.FC = () => {
         currentPackage={packageData}
       />
 
+      <HotelMasterModal
+        isOpen={isHotelMasterOpen}
+        onClose={() => setIsHotelMasterOpen(false)}
+        masterHotels={masterHotels}
+        onChangeMasterHotels={handleMasterHotelsChange}
+        cloudConfig={cloudConfig}
+        cloudStatus={cloudStatus}
+        cloudError={cloudError}
+        onSaveCloudConfig={handleSaveCloudConfig}
+        onSyncNow={() => syncWithCloud(cloudConfig, masterHotels)}
+        onNotify={showToast}
+      />
+
+      <WhatsAppQuoteModal
+        isOpen={isWhatsAppOpen}
+        onClose={() => setIsWhatsAppOpen(false)}
+        packageData={packageData}
+        calculation={calculation}
+        onNotify={showToast}
+      />
+
       {/* 4. Professional Print Layout */}
       <PrintCostingSheet
         packageData={packageData}
         calculation={calculation}
       />
+
+      {/* 5. CRM Toast Notification */}
+      {toastMessage && (
+        <div className="fixed bottom-5 right-5 z-50 no-print flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-xl border border-slate-700 animate-in fade-in slide-in-from-bottom-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{toastMessage}</span>
+          <button
+            type="button"
+            onClick={() => setToastMessage(null)}
+            className="text-slate-400 hover:text-white ml-1 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
     </div>
   </PinGate>

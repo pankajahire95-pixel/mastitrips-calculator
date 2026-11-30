@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
-import { HotelItem, HotelOption, PaxDetails, RoomAllocation, MealPlanType } from '../types';
+import React, { useState, useMemo } from 'react';
+import { HotelItem, HotelOption, MasterHotel, PaxDetails, RoomAllocation, MealPlanType } from '../types';
 import { calculateHotelItemCost, suggestRoomConfigurations } from '../engine/calculator';
+import { findMasterHotelsByDestination, getMasterDestinations, saveHotelRateToMaster } from '../utils/hotelMasterStorage';
 import { formatINR, generateUniqueId, parsePositiveNumber } from '../utils/formatters';
+import { RateSelectionModal, AppliedMasterRate } from './RateSelectionModal';
 import { 
   Building2, 
   Plus, 
@@ -12,7 +14,10 @@ import {
   ShieldAlert, 
   Sparkles,
   Layers,
-  Users
+  Users,
+  Database,
+  RefreshCw,
+  BookmarkPlus
 } from 'lucide-react';
 
 interface HotelsSectionProps {
@@ -20,9 +25,14 @@ interface HotelsSectionProps {
   pax: PaxDetails;
   roomAllocation: RoomAllocation;
   packageNights: number;
+  travelDate?: string;
+  masterHotels: MasterHotel[];
+  onChangeMasterHotels: (hotels: MasterHotel[]) => void;
   onUpdateRoomAllocation: (allocation: RoomAllocation) => void;
   onChangeHotels: (hotels: HotelItem[]) => void;
   onOpenAuditModal: () => void;
+  onOpenMasterModal: () => void;
+  onNotify?: (msg: string) => void;
 }
 
 function ensureHotelWithOptions(hotel: HotelItem): {
@@ -71,9 +81,21 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
   pax,
   roomAllocation,
   packageNights,
+  travelDate,
+  masterHotels,
+  onChangeMasterHotels,
   onUpdateRoomAllocation,
   onChangeHotels,
+  onOpenMasterModal,
+  onNotify,
 }) => {
+  const [rateModalTarget, setRateModalTarget] = useState<{
+    hotelIndex: number;
+    optionId: string;
+    masterHotel: MasterHotel;
+  } | null>(null);
+
+  const masterDestinations = useMemo(() => getMasterDestinations(masterHotels, true), [masterHotels]);
   const totalPayingPax = (pax.adults || 0) + (pax.children || 0);
   const roomSuggestions = suggestRoomConfigurations(pax.adults || 0, pax.children || 0);
 
@@ -245,29 +267,111 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
     onChangeHotels(next);
   };
 
+  const handleApplyMasterRate = (applied: AppliedMasterRate) => {
+    if (!rateModalTarget) return;
+    updateHotelOption(rateModalTarget.hotelIndex, rateModalTarget.optionId, {
+      hotelName: applied.hotelName,
+      roomCategory: applied.roomCategory,
+      mealPlan: applied.mealPlan,
+      doubleRate: applied.doubleRate,
+      extraBedRate: applied.extraBedRate,
+      supplier: applied.supplier,
+      masterHotelId: applied.masterHotelId,
+      masterSeasonName: applied.seasonName,
+      rateSource: 'master',
+    });
+    setRateModalTarget(null);
+    onNotify?.(`Applied ${applied.hotelName} (${applied.roomCategory} • ${applied.mealPlan})`);
+  };
+
+  const handleRefreshFromMaster = (hotelIndex: number, option: HotelOption) => {
+    if (!option.masterHotelId) return;
+    const mh = masterHotels.find((h) => h.id === option.masterHotelId);
+    if (!mh) {
+      onNotify?.('Master hotel not found in database');
+      return;
+    }
+    const cat = mh.roomCategories.find(
+      (c) => c.name.toLowerCase() === (option.roomCategory || '').toLowerCase()
+    );
+    const rate = cat?.rates.find(
+      (r) =>
+        r.mealPlan === option.mealPlan &&
+        (!option.masterSeasonName || r.seasonName.toLowerCase() === option.masterSeasonName.toLowerCase())
+    );
+    if (rate) {
+      updateHotelOption(hotelIndex, option.id, {
+        doubleRate: rate.doubleRate,
+        extraBedRate: rate.extraBedRate,
+        supplier: mh.supplierName,
+        rateSource: 'master',
+      });
+      onNotify?.(`Refreshed rates for ${mh.hotelName} from Master DB`);
+    } else {
+      setRateModalTarget({ hotelIndex, optionId: option.id, masterHotel: mh });
+    }
+  };
+
+  const handleSaveRowToMaster = (hotelIndex: number, hotel: HotelItem, option: HotelOption) => {
+    if (!hotel.destination.trim() || !option.hotelName.trim()) {
+      onNotify?.('Enter Destination and Hotel Name before saving to Master DB');
+      return;
+    }
+    const { nextHotels, savedHotel, isNew } = saveHotelRateToMaster(masterHotels, {
+      masterHotelId: option.masterHotelId,
+      destination: hotel.destination,
+      hotelName: option.hotelName,
+      roomCategory: option.roomCategory,
+      mealPlan: option.mealPlan,
+      doubleRate: option.doubleRate,
+      extraBedRate: option.extraBedRate,
+      supplier: option.supplier,
+    });
+    onChangeMasterHotels(nextHotels);
+    updateHotelOption(hotelIndex, option.id, {
+      masterHotelId: savedHotel.id,
+      rateSource: 'master',
+    });
+    onNotify?.(
+      isNew
+        ? `Saved "${savedHotel.hotelName}" (${option.roomCategory} • ${option.mealPlan}) to Master DB`
+        : `Updated "${savedHotel.hotelName}" (${option.roomCategory} • ${option.mealPlan}) in Master DB`
+    );
+  };
+
   const totalHotelCost = hotels.reduce((sum, h) => sum + calculateHotelItemCost(h, roomAllocation).totalCost, 0);
   const totalHotelNights = hotels.reduce((sum, h) => sum + (h.nights || 0), 0);
 
   return (
-    <section className="bg-white rounded-xl border border-slate-200 shadow-2xs p-3 transition">
+    <section className="bg-white rounded-xl border border-slate-200 shadow-xs p-3.5 transition">
       {/* 1. Header Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 mb-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 mb-3">
         <div className="flex items-center gap-2">
-          <div className="w-6 h-6 rounded-md bg-blue-600 text-white flex items-center justify-center font-bold shadow-2xs">
+          <div className="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold shadow-2xs">
             <Building2 className="w-3.5 h-3.5" />
           </div>
           <span className="font-bold text-slate-800 uppercase tracking-wider text-xs font-brand">
             3. Hotels &amp; Accommodations
           </span>
-          <span className="px-2 py-0.5 bg-blue-50 text-blue-700 text-xs font-bold rounded-md border border-blue-200">
+          <span className="px-2 py-0.5 bg-blue-50 text-blue-700 text-[11px] font-semibold rounded-md border border-blue-200/80 tabular-nums">
             {hotels.length} Stays • {totalHotelNights} Nights
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
-          <span className="text-xs font-bold text-slate-600">
+        <div className="flex items-center gap-2 sm:gap-3">
+          <span className="text-xs font-semibold text-slate-600 tabular-nums">
             Total Net: <strong className="text-blue-700 font-brand text-sm ml-1">{formatINR(totalHotelCost)}</strong>
           </span>
+
+          <button
+            type="button"
+            onClick={onOpenMasterModal}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition cursor-pointer"
+            title="Manage Hotel Master Database"
+          >
+            <Database className="w-3.5 h-3.5 text-indigo-600" />
+            <span className="hidden sm:inline">Master DB</span>
+          </button>
 
           <button
             type="button"
@@ -281,60 +385,62 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
       </div>
 
       {/* 2. Room Allocation Toolbar (Proper, Comfortable Input Strip) */}
-      <div className="bg-slate-50/80 border border-slate-200 rounded-lg px-3 py-2 mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-2.5 flex-wrap">
+      <div className="bg-slate-50/80 border border-slate-200 rounded-xl px-3 py-2.5 mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto sm:flex-wrap">
           <span className="font-extrabold text-slate-700 flex items-center gap-1.5">
             <Layers className="w-3.5 h-3.5 text-blue-600" />
             Room Allocation:
           </span>
 
-          {/* Double Rooms */}
-          <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-md px-2 py-1 shadow-2xs">
-            <span className="text-slate-600 font-semibold">Double (2/Rm):</span>
-            <input
-              type="number"
-              min="0"
-              value={roomAllocation.doubleRooms ?? ''}
-              onChange={(e) => onUpdateRoomAllocation({
-                ...roomAllocation,
-                doubleRooms: parsePositiveNumber(e.target.value, 0),
-              })}
-              className="w-9 text-center font-black text-slate-900 bg-transparent outline-none text-xs"
-            />
-          </div>
+          <div className="grid grid-cols-3 gap-1.5 sm:flex sm:items-center sm:gap-2">
+            {/* Double Rooms */}
+            <div className="flex items-center justify-between sm:justify-start gap-1 bg-white border border-slate-300 rounded-md px-2 py-1 shadow-2xs">
+              <span className="text-slate-600 font-semibold text-[11px] sm:text-xs">Dbl <span className="hidden sm:inline">(2/Rm)</span>:</span>
+              <input
+                type="number"
+                min="0"
+                value={roomAllocation.doubleRooms ?? ''}
+                onChange={(e) => onUpdateRoomAllocation({
+                  ...roomAllocation,
+                  doubleRooms: parsePositiveNumber(e.target.value, 0),
+                })}
+                className="w-8 sm:w-9 text-center font-black text-slate-900 bg-transparent outline-none text-xs tabular-nums"
+              />
+            </div>
 
-          {/* Triple Rooms */}
-          <div className="flex items-center gap-1.5 bg-white border border-blue-300 rounded-md px-2 py-1 shadow-2xs">
-            <span className="text-blue-800 font-semibold">Triple (3/Rm):</span>
-            <input
-              type="number"
-              min="0"
-              value={roomAllocation.tripleRooms ?? ''}
-              onChange={(e) => onUpdateRoomAllocation({
-                ...roomAllocation,
-                tripleRooms: parsePositiveNumber(e.target.value, 0),
-              })}
-              className="w-9 text-center font-black text-blue-900 bg-transparent outline-none text-xs"
-            />
-          </div>
+            {/* Triple Rooms */}
+            <div className="flex items-center justify-between sm:justify-start gap-1 bg-white border border-blue-300 rounded-md px-2 py-1 shadow-2xs">
+              <span className="text-blue-800 font-semibold text-[11px] sm:text-xs">Tpl <span className="hidden sm:inline">(3/Rm)</span>:</span>
+              <input
+                type="number"
+                min="0"
+                value={roomAllocation.tripleRooms ?? ''}
+                onChange={(e) => onUpdateRoomAllocation({
+                  ...roomAllocation,
+                  tripleRooms: parsePositiveNumber(e.target.value, 0),
+                })}
+                className="w-8 sm:w-9 text-center font-black text-blue-900 bg-transparent outline-none text-xs tabular-nums"
+              />
+            </div>
 
-          {/* Quad Rooms */}
-          <div className="flex items-center gap-1.5 bg-white border border-indigo-300 rounded-md px-2 py-1 shadow-2xs">
-            <span className="text-indigo-800 font-semibold">Quad (4/Rm):</span>
-            <input
-              type="number"
-              min="0"
-              value={roomAllocation.quadRooms ?? ''}
-              onChange={(e) => onUpdateRoomAllocation({
-                ...roomAllocation,
-                quadRooms: parsePositiveNumber(e.target.value, 0),
-              })}
-              className="w-9 text-center font-black text-indigo-900 bg-transparent outline-none text-xs"
-            />
+            {/* Quad Rooms */}
+            <div className="flex items-center justify-between sm:justify-start gap-1 bg-white border border-indigo-300 rounded-md px-2 py-1 shadow-2xs">
+              <span className="text-indigo-800 font-semibold text-[11px] sm:text-xs">Quad <span className="hidden sm:inline">(4/Rm)</span>:</span>
+              <input
+                type="number"
+                min="0"
+                value={roomAllocation.quadRooms ?? ''}
+                onChange={(e) => onUpdateRoomAllocation({
+                  ...roomAllocation,
+                  quadRooms: parsePositiveNumber(e.target.value, 0),
+                })}
+                className="w-8 sm:w-9 text-center font-black text-indigo-900 bg-transparent outline-none text-xs tabular-nums"
+              />
+            </div>
           </div>
 
           {/* Capacity Status */}
-          <span className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-extrabold ${
+          <span className={`inline-flex items-center justify-center sm:justify-start gap-1.5 px-2.5 py-1 rounded-md text-xs font-extrabold ${
             isTourCapacitySufficient
               ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
               : 'bg-amber-100 text-amber-900 border border-amber-300'
@@ -380,23 +486,223 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
           </button>
         </div>
       ) : (
-        <div className="space-y-1">
-          <div className="lg:hidden flex items-center justify-end text-[10px] text-slate-500 font-semibold px-1">
-            <span>⇄ Swipe horizontally to edit all columns</span>
+        <div className="space-y-2">
+          {/* Mobile Card View (< md) */}
+          <div className="md:hidden space-y-2.5">
+            {hotels.map((rawHotel, hotelIndex) => {
+              const { normalized, options, selectedOptionId } = ensureHotelWithOptions(rawHotel);
+              const calc = calculateHotelItemCost(normalized, roomAllocation);
+              const activeOption = options.find((o) => o.id === selectedOptionId) || options[0];
+              const destMasterHotels = findMasterHotelsByDestination(masterHotels, normalized.destination);
+
+              return (
+                <div key={normalized.id} className="rounded-xl border border-slate-200 bg-slate-50/40 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
+                    <div className="flex items-center gap-2">
+                      <span className="w-5 h-5 rounded-md bg-blue-600 text-white text-[11px] font-bold flex items-center justify-center">
+                        {hotelIndex + 1}
+                      </span>
+                      <span className="text-xs font-bold text-slate-800">
+                        {normalized.destination || 'New Stay'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-black text-blue-700 font-brand tabular-nums">
+                        {formatINR(calc.totalCost)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => duplicateHotel(hotelIndex)}
+                        className="p-1 text-slate-400 hover:text-blue-600 rounded cursor-pointer"
+                        title="Duplicate stay"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteHotel(hotelIndex)}
+                        className="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer"
+                        title="Delete stay"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Destination + Nights */}
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="col-span-2">
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Destination *</label>
+                      <input
+                        type="text"
+                        list="master-destinations-list"
+                        placeholder="e.g. Udaipur"
+                        value={normalized.destination}
+                        onChange={(e) => updateDestinationFields(hotelIndex, { destination: e.target.value })}
+                        className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Nights</label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={normalized.nights || ''}
+                        onChange={(e) => updateDestinationFields(hotelIndex, { nights: parsePositiveNumber(e.target.value, 1) })}
+                        className="w-full text-center bg-white border border-slate-300 rounded-lg py-1.5 text-xs font-bold text-slate-900 tabular-nums"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Master Picker + Hotel Name */}
+                  <div className="space-y-1.5">
+                    {destMasterHotels.length > 0 && (
+                      <select
+                        value=""
+                        onChange={(e) => {
+                          const mh = destMasterHotels.find((h) => h.id === e.target.value);
+                          if (mh) {
+                            setRateModalTarget({ hotelIndex, optionId: activeOption.id, masterHotel: mh });
+                          }
+                        }}
+                        className="w-full bg-indigo-50 border border-indigo-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-indigo-800"
+                      >
+                        <option value="">Pick from Master ({destMasterHotels.length} in {normalized.destination})…</option>
+                        {destMasterHotels.map((mh) => (
+                          <option key={mh.id} value={mh.id}>
+                            {mh.hotelName} ({mh.starCategory})
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Hotel name..."
+                        value={activeOption.hotelName}
+                        onChange={(e) =>
+                          updateHotelOption(hotelIndex, activeOption.id, {
+                            hotelName: e.target.value,
+                            rateSource: 'manual',
+                          })
+                        }
+                        className="flex-1 min-w-0 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900"
+                      />
+                      {activeOption.masterHotelId && (
+                        <button
+                          type="button"
+                          onClick={() => handleRefreshFromMaster(hotelIndex, activeOption)}
+                          title="Refresh rate from Master DB"
+                          className="p-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg cursor-pointer"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleSaveRowToMaster(hotelIndex, normalized, activeOption)}
+                        title="Save to Hotel Master DB"
+                        className="p-1.5 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg cursor-pointer"
+                      >
+                        <BookmarkPlus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Room Category + Plan */}
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="col-span-2">
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Room Category</label>
+                      <input
+                        type="text"
+                        value={activeOption.roomCategory}
+                        onChange={(e) => updateHotelOption(hotelIndex, activeOption.id, { roomCategory: e.target.value })}
+                        className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Plan</label>
+                      <select
+                        value={activeOption.mealPlan}
+                        onChange={(e) => updateHotelOption(hotelIndex, activeOption.id, { mealPlan: e.target.value as MealPlanType })}
+                        className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-bold text-slate-800"
+                      >
+                        <option value="EP">EP</option>
+                        <option value="CP">CP</option>
+                        <option value="MAP">MAP</option>
+                        <option value="AP">AP</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Double Rate + Extra Bed + Options */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Double Rate (₹)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={activeOption.doubleRate ?? ''}
+                        onChange={(e) => updateHotelOption(hotelIndex, activeOption.id, { doubleRate: parsePositiveNumber(e.target.value, 0) })}
+                        className="w-full text-right bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Extra Bed (₹)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={activeOption.extraBedRate ?? ''}
+                        onChange={(e) => updateHotelOption(hotelIndex, activeOption.id, { extraBedRate: parsePositiveNumber(e.target.value, 0) })}
+                        className="w-full text-right bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 tabular-nums"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-1">
+                    {options.length > 1 ? (
+                      <select
+                        value={selectedOptionId}
+                        onChange={(e) => selectHotelOptionForCalculation(hotelIndex, e.target.value)}
+                        className="bg-blue-50 border border-blue-300 rounded-lg px-2 py-1 text-xs font-bold text-blue-900"
+                      >
+                        {options.map((opt, i) => (
+                          <option key={opt.id} value={opt.id}>
+                            Option {i + 1} (₹{opt.doubleRate})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="text-[10px] text-slate-400 font-medium">Single option</span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => addHotelOption(hotelIndex)}
+                      className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 rounded-lg text-[11px] font-bold border border-slate-300 cursor-pointer"
+                    >
+                      + Add Option
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
-          <div className="border border-slate-200 rounded-lg shadow-2xs overflow-x-auto lg:overflow-hidden bg-white touch-pan-x">
-            <table className="min-w-[760px] lg:min-w-0 w-full text-left text-xs border-collapse">
-            <thead className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold tracking-wider border-b border-slate-200">
+
+          {/* Desktop Table View (md+) */}
+          <div className="hidden md:block border border-slate-200 rounded-lg shadow-2xs overflow-x-auto bg-white">
+            <table className="min-w-[740px] lg:min-w-0 w-full text-left text-xs border-collapse">
+            <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 whitespace-nowrap">
               <tr>
-                <th className="py-2 px-1 text-center w-7">#</th>
-                <th className="py-2 px-2 w-28">Destination *</th>
-                <th className="py-2 px-1 text-center w-12">Nights</th>
-                <th className="py-2 px-2">Hotel Name / Options *</th>
-                <th className="py-2 px-2 w-24">Room Category</th>
-                <th className="py-2 px-1 text-center w-14">Plan</th>
-                <th className="py-2 px-1.5 w-20 text-right">Dbl Rate (₹)</th>
-                <th className="py-2 px-1.5 w-18 text-right">Ex.Bed (₹)</th>
-                <th className="py-2 px-2 w-22 text-right">Subtotal</th>
+                <th className="py-2 px-1 text-center w-6">#</th>
+                <th className="py-2 px-1.5 w-22">Destination *</th>
+                <th className="py-2 px-1 text-center w-11">Nts</th>
+                <th className="py-2 px-1.5">Hotel Name / Master *</th>
+                <th className="py-2 px-1.5 w-28">Room Category</th>
+                <th className="py-2 px-1 text-center w-20">Plan</th>
+                <th className="py-2 px-1.5 w-20 text-right">Dbl Rate</th>
+                <th className="py-2 px-1.5 w-18 text-right">Ex. Bed</th>
+                <th className="py-2 px-1.5 w-20 text-right">Subtotal</th>
                 <th className="py-2 px-1 text-center w-12">Actions</th>
               </tr>
             </thead>
@@ -405,6 +711,7 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
                 const { normalized, options, selectedOptionId } = ensureHotelWithOptions(rawHotel);
                 const calc = calculateHotelItemCost(normalized, roomAllocation);
                 const activeOption = options.find(o => o.id === selectedOptionId) || options[0];
+                const destMasterHotels = findMasterHotelsByDestination(masterHotels, normalized.destination);
 
                 return (
                   <tr key={normalized.id} className="hover:bg-blue-50/40 transition">
@@ -417,7 +724,8 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
                     <td className="py-2 px-2">
                       <input
                         type="text"
-                        placeholder="e.g. Amritsar"
+                        list="master-destinations-list"
+                        placeholder="e.g. Udaipur"
                         value={normalized.destination}
                         onChange={(e) => updateDestinationFields(hotelIndex, { destination: e.target.value })}
                         className="w-full bg-white border border-slate-300 rounded-md px-2 py-1 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs"
@@ -435,23 +743,72 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
                       />
                     </td>
 
-                    {/* Hotel Name + Multi-Option Selector */}
+                    {/* Hotel Name + Master Auto-Select + Multi-Option Selector */}
                     <td className="py-2 px-2">
                       <div className="flex items-center gap-1">
+                        {destMasterHotels.length > 0 && (
+                          <select
+                            value=""
+                            onChange={(e) => {
+                              const mh = destMasterHotels.find((h) => h.id === e.target.value);
+                              if (mh) {
+                                setRateModalTarget({
+                                  hotelIndex,
+                                  optionId: activeOption.id,
+                                  masterHotel: mh,
+                                });
+                              }
+                            }}
+                            title={`Pick from ${destMasterHotels.length} master hotel(s) in ${normalized.destination}`}
+                            className="bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-md px-1.5 py-1 text-[11px] font-bold text-indigo-800 cursor-pointer focus:outline-none focus:border-indigo-500 max-w-[92px] shrink-0"
+                          >
+                            <option value="">Master ({destMasterHotels.length})</option>
+                            {destMasterHotels.map((mh) => (
+                              <option key={mh.id} value={mh.id}>
+                                {mh.hotelName} ({mh.starCategory})
+                              </option>
+                            ))}
+                          </select>
+                        )}
                         <input
                           type="text"
-                          placeholder="e.g. AK Continental 3*"
+                          placeholder="Hotel name..."
                           value={activeOption.hotelName}
-                          onChange={(e) => updateHotelOption(hotelIndex, activeOption.id, { hotelName: e.target.value })}
-                          className="flex-1 min-w-0 bg-white border border-slate-300 rounded-md px-2 py-1 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs"
+                          onChange={(e) =>
+                            updateHotelOption(hotelIndex, activeOption.id, {
+                              hotelName: e.target.value,
+                              rateSource: 'manual',
+                            })
+                          }
+                          className="flex-1 min-w-[110px] bg-white border border-slate-300 rounded-md px-2 py-1 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs"
                         />
+
+                        {activeOption.masterHotelId && (
+                          <button
+                            type="button"
+                            onClick={() => handleRefreshFromMaster(hotelIndex, activeOption)}
+                            title="Refresh rate from Hotel Master Database"
+                            className="p-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-md shrink-0 transition cursor-pointer"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => handleSaveRowToMaster(hotelIndex, normalized, activeOption)}
+                          title={activeOption.masterHotelId ? 'Update this rate in Hotel Master DB' : 'Save this hotel & rate to Hotel Master DB'}
+                          className="p-1 bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200 rounded-md shrink-0 transition cursor-pointer"
+                        >
+                          <BookmarkPlus className="w-3.5 h-3.5" />
+                        </button>
 
                         {/* Option switcher if multi-options exist */}
                         {options.length > 1 && (
                           <select
                             value={selectedOptionId}
                             onChange={(e) => selectHotelOptionForCalculation(hotelIndex, e.target.value)}
-                            className="bg-blue-50 border border-blue-300 rounded-md px-1.5 py-1 text-[11px] font-bold text-blue-900 cursor-pointer shadow-2xs max-w-[100px] shrink-0 truncate"
+                            className="bg-blue-50 border border-blue-300 rounded-md px-1.5 py-1 text-[11px] font-bold text-blue-900 cursor-pointer shadow-2xs max-w-[90px] shrink-0 truncate"
                             title="Switch active hotel option"
                           >
                             {options.map((opt, i) => (
@@ -490,12 +847,13 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
                       <select
                         value={activeOption.mealPlan}
                         onChange={(e) => updateHotelOption(hotelIndex, activeOption.id, { mealPlan: e.target.value as MealPlanType })}
-                        className="w-full bg-white border border-slate-300 rounded-md px-1 py-1 text-xs font-bold text-slate-800 text-center focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs"
+                        className="w-full min-w-[68px] bg-white border border-slate-300 rounded-md px-1 py-1 text-xs font-bold text-slate-800 text-center focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs"
                       >
                         <option value="EP">EP</option>
                         <option value="CP">CP</option>
                         <option value="MAP">MAP</option>
                         <option value="AP">AP</option>
+                        <option value="Custom">Custom</option>
                       </select>
                     </td>
 
@@ -554,7 +912,23 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
           </table>
         </div>
       </div>
-    )}
-  </section>
-);
+      )}
+
+      {/* Destination Autocomplete Datalist */}
+      <datalist id="master-destinations-list">
+        {masterDestinations.map((dest) => (
+          <option key={dest} value={dest} />
+        ))}
+      </datalist>
+
+      {/* Rate Selection Popup Modal */}
+      <RateSelectionModal
+        isOpen={Boolean(rateModalTarget)}
+        hotel={rateModalTarget?.masterHotel || null}
+        travelDate={travelDate}
+        onClose={() => setRateModalTarget(null)}
+        onApply={handleApplyMasterRate}
+      />
+    </section>
+  );
 };

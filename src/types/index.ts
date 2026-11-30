@@ -69,6 +69,62 @@ export interface HotelOption {
   extraBedRate: number;
   supplier?: string;
   notes?: string;
+  masterHotelId?: string;
+  masterSeasonName?: string;
+  rateSource?: 'manual' | 'master';
+}
+
+export type HotelStarCategory =
+  | '2 Star'
+  | '3 Star'
+  | '4 Star'
+  | '5 Star'
+  | 'Heritage'
+  | 'Boutique'
+  | 'Resort'
+  | 'Homestay';
+
+export interface SeasonRateEntry {
+  id: string;
+  seasonName: string;
+  validFrom: string;
+  validTo: string;
+  mealPlan: MealPlanType;
+  doubleRate: number;
+  extraBedRate: number;
+}
+
+export interface MasterRoomCategory {
+  id: string;
+  name: string;
+  rates: SeasonRateEntry[];
+}
+
+export interface RateHistoryEntry {
+  id: string;
+  recordedAt: string;
+  roomCategory: string;
+  mealPlan: MealPlanType;
+  seasonName: string;
+  doubleRate: number;
+  extraBedRate: number;
+  note?: string;
+}
+
+export interface MasterHotel {
+  id: string;
+  destination: string;
+  hotelName: string;
+  starCategory: HotelStarCategory;
+  location: string;
+  supplierName: string;
+  supplierContact?: string;
+  notes?: string;
+  isActive: boolean;
+  roomCategories: MasterRoomCategory[];
+  rateHistory: RateHistoryEntry[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface HotelItem {
