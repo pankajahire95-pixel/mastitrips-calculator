@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { PackageData } from '../types';
-import { getSavedPackagesList, deletePackageFromLibrary, savePackageToLibrary } from '../utils/storage';
+import { getSavedPackagesList, deletePackageFromLibrary, savePackageToLibrary, mergeCloudQuotations } from '../utils/storage';
+import { compactPackageForCloud, pullQuotationsFromCloud } from '../utils/quotationCloud';
 import { formatINR, generateUniqueId } from '../utils/formatters';
 import { calculateMasterPackageCost } from '../engine/calculator';
 import { 
@@ -40,6 +41,13 @@ export const SavedPackagesModal: React.FC<SavedPackagesModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       refreshList();
+      void pullQuotationsFromCloud()
+        .then((remote) => {
+          if (remote) {
+            setPackages(mergeCloudQuotations(remote));
+          }
+        })
+        .catch(() => {});
     }
   }, [isOpen]);
 
@@ -133,7 +141,7 @@ export const SavedPackagesModal: React.FC<SavedPackagesModalProps> = ({
                 Saved Package Costings Library
               </h3>
               <p className="text-xs text-slate-400">
-                Offline browser storage • Save, duplicate, or export package files
+                Offline + Firebase Sync • Compact Size: {(new Blob([JSON.stringify(packages.map(compactPackageForCloud))]).size / 1024).toFixed(1)} KB
               </p>
             </div>
           </div>

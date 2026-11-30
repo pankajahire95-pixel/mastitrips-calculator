@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { PackageData, PricingSettings, RoomAllocation, MasterHotel } from './types';
 import { calculateMasterPackageCost, generateSmartWarnings } from './engine/calculator';
-import { loadActivePackage, saveActivePackage, savePackageToLibrary, getSavedPackagesList } from './utils/storage';
+import { loadActivePackage, saveActivePackage, savePackageToLibrary, getSavedPackagesList, mergeCloudQuotations } from './utils/storage';
 import { loadMasterHotels, saveMasterHotels } from './utils/hotelMasterStorage';
+import { pullQuotationsFromCloud, pushQuotationToCloud } from './utils/quotationCloud';
 import {
   CloudSyncConfig,
   CloudSyncStatus,
@@ -113,6 +114,21 @@ export const App: React.FC = () => {
         } else {
           await pushMasterHotelsToCloud(cfg, localFallback);
         }
+
+        // Also sync saved quotations (compact format)
+        const remoteQuotes = await pullQuotationsFromCloud(cfg);
+        if (remoteQuotes) {
+          const merged = mergeCloudQuotations(remoteQuotes);
+          setSavedCount(merged.length);
+          // Push any local-only quotations up to Firebase
+          const remoteIds = new Set(remoteQuotes.map((q) => q.id));
+          for (const localQuote of merged) {
+            if (!remoteIds.has(localQuote.id)) {
+              void pushQuotationToCloud(localQuote, cfg).catch(() => {});
+            }
+          }
+        }
+
         setCloudStatus('synced');
       } catch (err) {
         setCloudStatus('error');

@@ -1,5 +1,6 @@
 import { PackageData } from '../types';
 import { getRajasthanDemoPackage } from '../demo/sampleData';
+import { deleteQuotationFromCloud, pushQuotationToCloud } from './quotationCloud';
 
 const ACTIVE_PACKAGE_KEY = 'mastitrips_active_package_v1';
 const SAVED_PACKAGES_KEY = 'mastitrips_saved_packages_v1';
@@ -67,6 +68,9 @@ export function savePackageToLibrary(pkg: PackageData): void {
     }
 
     localStorage.setItem(SAVED_PACKAGES_KEY, JSON.stringify(list));
+    void pushQuotationToCloud(updatedPkg).catch((err) =>
+      console.error('Background quotation cloud push failed:', err)
+    );
   } catch (err) {
     console.error('Error saving package to library:', err);
   }
@@ -76,7 +80,35 @@ export function deletePackageFromLibrary(id: string): void {
   try {
     const list = getSavedPackagesList().filter(p => p.id !== id);
     localStorage.setItem(SAVED_PACKAGES_KEY, JSON.stringify(list));
+    void deleteQuotationFromCloud(id).catch((err) =>
+      console.error('Background quotation cloud delete failed:', err)
+    );
   } catch (err) {
     console.error('Error deleting package from library:', err);
   }
+}
+
+export function mergeCloudQuotations(remote: PackageData[]): PackageData[] {
+  const local = getSavedPackagesList();
+  const byId = new Map<string, PackageData>();
+
+  for (const pkg of local) {
+    byId.set(pkg.id, pkg);
+  }
+  for (const pkg of remote) {
+    const existing = byId.get(pkg.id);
+    if (!existing || (pkg.packageDetails.updatedAt || '') >= (existing.packageDetails.updatedAt || '')) {
+      byId.set(pkg.id, pkg);
+    }
+  }
+
+  const merged = Array.from(byId.values()).sort((a, b) =>
+    (b.packageDetails.updatedAt || '').localeCompare(a.packageDetails.updatedAt || '')
+  );
+  try {
+    localStorage.setItem(SAVED_PACKAGES_KEY, JSON.stringify(merged));
+  } catch (err) {
+    console.error('Error saving merged quotations:', err);
+  }
+  return merged;
 }
