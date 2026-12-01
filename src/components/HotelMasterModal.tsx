@@ -352,10 +352,10 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-3 sm:p-5">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden text-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-1.5 sm:p-5">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-6xl max-h-[96vh] sm:max-h-[92vh] flex flex-col overflow-hidden text-xs">
         {/* Header */}
-        <div className="bg-slate-950 px-5 py-3.5 text-white flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 shrink-0">
+        <div className="bg-slate-950 px-3.5 sm:px-5 py-3 text-white flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center shadow-xs">
               <Building2 className="w-4 h-4 text-white" />
@@ -656,7 +656,40 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                       <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 font-bold text-slate-800 text-xs">
                         {cat.name}
                       </div>
-                      <div className="overflow-x-auto">
+                      {/* Mobile Card View (< md) */}
+                      <div className="md:hidden divide-y divide-slate-100">
+                        {cat.rates.map((r) => {
+                          const isDateMatch =
+                            Boolean(activeTravelDate) &&
+                            (!r.validFrom || activeTravelDate >= r.validFrom) &&
+                            (!r.validTo || activeTravelDate <= r.validTo);
+                          return (
+                            <div key={r.id} className={`p-3 space-y-1.5 ${isDateMatch ? 'bg-emerald-50/70' : 'bg-white'}`}>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-slate-900 text-xs">{r.seasonName}</span>
+                                <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-[10px]">
+                                  {r.mealPlan}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between text-[11px] text-slate-500">
+                                <span>{r.validFrom || 'Open'} to {r.validTo || 'Open'}</span>
+                                {isDateMatch && (
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                                    Matches Date
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center justify-between pt-1 tabular-nums">
+                                <span className="text-xs font-black text-blue-700 font-brand">Dbl: {formatINR(r.doubleRate)}</span>
+                                <span className="text-xs font-semibold text-slate-700">Ex. Bed: {formatINR(r.extraBedRate)}</span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Desktop Table View (md+) */}
+                      <div className="hidden md:block overflow-x-auto">
                         <table className="w-full text-left border-collapse min-w-[520px]">
                           <thead className="bg-white text-[10px] uppercase font-bold text-slate-500 border-b border-slate-100">
                             <tr>
@@ -944,7 +977,87 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                       </div>
                     </div>
 
-                    <div className="overflow-x-auto">
+                    {/* Mobile Rate Editor Cards (< md) */}
+                    <div className="md:hidden space-y-2.5">
+                      {cat.rates.map((r) => (
+                        <div key={r.id} className="rounded-lg border border-slate-200 bg-slate-50/60 p-2.5 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <input
+                              type="text"
+                              value={r.seasonName}
+                              onChange={(e) => updateRateInCategory(cat.id, r.id, { seasonName: e.target.value })}
+                              placeholder="Season (e.g. Off-Season)"
+                              className="flex-1 bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold"
+                            />
+                            <select
+                              value={r.mealPlan}
+                              onChange={(e) => updateRateInCategory(cat.id, r.id, { mealPlan: e.target.value as MealPlanType })}
+                              className="bg-white border border-slate-300 rounded px-2 py-1 text-xs font-bold"
+                            >
+                              {MEAL_PLANS.map((mp) => (
+                                <option key={mp} value={mp}>{mp}</option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => deleteRateInCategory(cat.id, r.id)}
+                              className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Valid From</label>
+                              <input
+                                type="date"
+                                value={r.validFrom}
+                                onChange={(e) => updateRateInCategory(cat.id, r.id, { validFrom: e.target.value })}
+                                className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Valid To</label>
+                              <input
+                                type="date"
+                                value={r.validTo}
+                                onChange={(e) => updateRateInCategory(cat.id, r.id, { validTo: e.target.value })}
+                                className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs"
+                              />
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Double Rate (₹)</label>
+                              <input
+                                type="number"
+                                min="0"
+                                value={r.doubleRate ?? ''}
+                                onChange={(e) =>
+                                  updateRateInCategory(cat.id, r.id, { doubleRate: parsePositiveNumber(e.target.value, 0) })
+                                }
+                                className="w-full text-right bg-white border border-slate-300 rounded px-2 py-1 text-xs font-bold tabular-nums"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Extra Bed (₹)</label>
+                              <input
+                                type="number"
+                                min="0"
+                                value={r.extraBedRate ?? ''}
+                                onChange={(e) =>
+                                  updateRateInCategory(cat.id, r.id, { extraBedRate: parsePositiveNumber(e.target.value, 0) })
+                                }
+                                className="w-full text-right bg-white border border-slate-300 rounded px-2 py-1 text-xs font-bold tabular-nums"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Desktop Rate Editor Table (md+) */}
+                    <div className="hidden md:block overflow-x-auto">
                       <table className="w-full text-left border-collapse min-w-[680px]">
                         <thead className="text-[10px] uppercase font-bold text-slate-500 bg-slate-50 border-b border-slate-200">
                           <tr>
@@ -1040,8 +1153,8 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
             /* VIEW 3: MASTER HOTEL LIST & FILTERS */
             <div className="space-y-3">
               {/* Search & Filter Toolbar */}
-              <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-center gap-2.5">
-                <div className="relative flex-1 min-w-[200px]">
+              <div className="bg-white rounded-xl border border-slate-200 p-2.5 sm:p-3 grid grid-cols-1 sm:flex sm:flex-wrap sm:items-center gap-2">
+                <div className="relative flex-1 min-w-[180px]">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
                   <input
                     type="text"
@@ -1052,57 +1165,58 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                   />
                 </div>
 
-                <select
-                  value={filterDestination}
-                  onChange={(e) => setFilterDestination(e.target.value)}
-                  className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800"
-                >
-                  <option value="ALL">All Destinations</option>
-                  {destinations.map((d) => (
-                    <option key={d} value={d}>{d}</option>
-                  ))}
-                </select>
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+                  <select
+                    value={filterDestination}
+                    onChange={(e) => setFilterDestination(e.target.value)}
+                    className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800"
+                  >
+                    <option value="ALL">All Destinations</option>
+                    {destinations.map((d) => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
 
-                <select
-                  value={filterStar}
-                  onChange={(e) => setFilterStar(e.target.value)}
-                  className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800"
-                >
-                  <option value="ALL">All Categories</option>
-                  {STAR_OPTIONS.map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
+                  <select
+                    value={filterStar}
+                    onChange={(e) => setFilterStar(e.target.value)}
+                    className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800"
+                  >
+                    <option value="ALL">All Categories</option>
+                    {STAR_OPTIONS.map((s) => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
 
-                <select
-                  value={filterStatus}
-                  onChange={(e) => setFilterStatus(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')}
-                  className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800"
-                >
-                  <option value="ACTIVE">Active Only</option>
-                  <option value="INACTIVE">Inactive Only</option>
-                  <option value="ALL">All Status</option>
-                </select>
+                  <select
+                    value={filterStatus}
+                    onChange={(e) => setFilterStatus(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')}
+                    className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800"
+                  >
+                    <option value="ACTIVE">Active Only</option>
+                    <option value="INACTIVE">Inactive Only</option>
+                    <option value="ALL">All Status</option>
+                  </select>
 
-                <div className="flex items-center gap-1.5 bg-blue-50/70 border border-blue-200 rounded-lg px-2.5 py-1">
-                  <Calendar className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                  <span className="text-[11px] font-bold text-blue-900 whitespace-nowrap">Travel Date:</span>
-                  <input
-                    type="date"
-                    value={activeTravelDate}
-                    onChange={(e) => setActiveTravelDate(e.target.value)}
-                    className="bg-transparent text-xs font-bold text-slate-900 focus:outline-none"
-                  />
-                  {activeTravelDate && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveTravelDate('')}
-                      title="Show all dates"
-                      className="text-[10px] font-bold text-slate-500 hover:text-rose-600 cursor-pointer"
-                    >
-                      ✕
-                    </button>
-                  )}
+                  <div className="flex items-center justify-between gap-1.5 bg-blue-50/70 border border-blue-200 rounded-lg px-2.5 py-1">
+                    <Calendar className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    <input
+                      type="date"
+                      value={activeTravelDate}
+                      onChange={(e) => setActiveTravelDate(e.target.value)}
+                      className="bg-transparent text-xs font-bold text-slate-900 focus:outline-none min-w-0 flex-1"
+                    />
+                    {activeTravelDate && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTravelDate('')}
+                        title="Show all dates"
+                        className="text-[10px] font-bold text-slate-500 hover:text-rose-600 cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
