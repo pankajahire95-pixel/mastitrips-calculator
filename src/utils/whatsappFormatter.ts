@@ -148,17 +148,10 @@ export function generateWhatsAppQuotation(
     }
   }
 
-  // Final Pricing Summary
+  // Final Pricing Summary (Net Cost and Markup are always hidden from client output)
   lines.push(``);
   lines.push(`━━━━━━━━━━━━━━━━━━━━`);
-  if (withRates) {
-    lines.push(`💼 *COST & QUOTATION SUMMARY*`);
-    lines.push(`• Total Net Cost: ${formatINR(calculation.totalNetCost)}`);
-    lines.push(`• Service Charge / Markup: ${formatINR(calculation.profit)}`);
-    lines.push(`• *Total Package Cost:* *${formatINR(calculation.sellingPrice)}*`);
-  } else {
-    lines.push(`💰 *PACKAGE COST*`);
-  }
+  lines.push(`💰 *PACKAGE COST*`);
 
   if (pax.adults > 0) {
     lines.push(`• *Per Adult:* *${formatINR(calculation.adultSellingPrice)}*`);
@@ -169,9 +162,7 @@ export function generateWhatsAppQuotation(
   if (pax.infants > 0) {
     lines.push(`• *Per Infant:* *${formatINR(calculation.infantSellingPrice)}*`);
   }
-  if (!withRates) {
-    lines.push(`• *Total Package Cost:* *${formatINR(calculation.sellingPrice)}*`);
-  }
+  lines.push(`• *Total Package Cost:* *${formatINR(calculation.sellingPrice)}*`);
 
   lines.push(`━━━━━━━━━━━━━━━━━━━━`);
   lines.push(`_Thank you for choosing MastiTrips!_`);
