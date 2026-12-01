@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { HotelItem, HotelOption, MasterHotel, PaxDetails, RoomAllocation, MealPlanType } from '../types';
 import { calculateHotelItemCost, suggestRoomConfigurations } from '../engine/calculator';
-import { findMasterHotelsByDestination, getMasterDestinations, saveHotelRateToMaster } from '../utils/hotelMasterStorage';
+import { filterRatesForTravelDate, findMasterHotelsByDestination, getMasterDestinations, saveHotelRateToMaster } from '../utils/hotelMasterStorage';
 import { formatINR, generateUniqueId, parsePositiveNumber } from '../utils/formatters';
 import { RateSelectionModal, AppliedMasterRate } from './RateSelectionModal';
 import { 
@@ -339,6 +339,53 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
     );
   };
 
+  const handleMealPlanChange = (hotelIndex: number, hotel: HotelItem, option: HotelOption, newPlan: MealPlanType) => {
+    const cleanName = option.hotelName
+      .trim()
+      .replace(/\s*\((2 Star|3 Star|4 Star|5 Star|Heritage|Boutique|Resort|Homestay)\)\s*$/i, '')
+      .toLowerCase();
+
+    const mh =
+      (option.masterHotelId && masterHotels.find((h) => h.id === option.masterHotelId)) ||
+      masterHotels.find(
+        (h) =>
+          h.isActive &&
+          h.destination.trim().toLowerCase() === hotel.destination.trim().toLowerCase() &&
+          h.hotelName.trim().toLowerCase() === cleanName
+      );
+
+    if (!mh) {
+      updateHotelOption(hotelIndex, option.id, { mealPlan: newPlan });
+      return;
+    }
+
+    const cat =
+      mh.roomCategories.find((c) => c.name.toLowerCase() === (option.roomCategory || '').toLowerCase()) ||
+      mh.roomCategories[0];
+    const dateRates = cat ? filterRatesForTravelDate(cat.rates, travelDate) : [];
+    const matchedRate =
+      dateRates.find(
+        (r) =>
+          r.mealPlan === newPlan &&
+          (!option.masterSeasonName || r.seasonName.toLowerCase() === option.masterSeasonName.toLowerCase())
+      ) || dateRates.find((r) => r.mealPlan === newPlan);
+
+    if (matchedRate) {
+      updateHotelOption(hotelIndex, option.id, {
+        mealPlan: newPlan,
+        doubleRate: matchedRate.doubleRate,
+        extraBedRate: matchedRate.extraBedRate,
+        masterHotelId: mh.id,
+        masterSeasonName: matchedRate.seasonName,
+        rateSource: 'master',
+      });
+      onNotify?.(`Updated ${mh.hotelName} to ${newPlan}: ${formatINR(matchedRate.doubleRate)} / Dbl`);
+    } else {
+      updateHotelOption(hotelIndex, option.id, { mealPlan: newPlan });
+      onNotify?.(`No ${newPlan} rate in Master DB for ${mh.hotelName} — enter rate manually`);
+    }
+  };
+
   const totalHotelCost = hotels.reduce((sum, h) => sum + calculateHotelItemCost(h, roomAllocation).totalCost, 0);
   const totalHotelNights = hotels.reduce((sum, h) => sum + (h.nights || 0), 0);
 
@@ -630,13 +677,14 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
                       <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Plan</label>
                       <select
                         value={activeOption.mealPlan}
-                        onChange={(e) => updateHotelOption(hotelIndex, activeOption.id, { mealPlan: e.target.value as MealPlanType })}
+                        onChange={(e) => handleMealPlanChange(hotelIndex, normalized, activeOption, e.target.value as MealPlanType)}
                         className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-bold text-slate-800"
                       >
                         <option value="EP">EP</option>
                         <option value="CP">CP</option>
                         <option value="MAP">MAP</option>
                         <option value="AP">AP</option>
+                        <option value="Custom">Custom</option>
                       </select>
                     </div>
                   </div>
@@ -854,7 +902,7 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
                       </label>
                       <select
                         value={activeOption.mealPlan}
-                        onChange={(e) => updateHotelOption(hotelIndex, activeOption.id, { mealPlan: e.target.value as MealPlanType })}
+                        onChange={(e) => handleMealPlanChange(hotelIndex, normalized, activeOption, e.target.value as MealPlanType)}
                         className="w-full bg-slate-50/70 focus:bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                       >
                         <option value="EP">EP</option>
