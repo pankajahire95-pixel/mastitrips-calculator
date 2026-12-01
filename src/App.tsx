@@ -115,18 +115,22 @@ export const App: React.FC = () => {
           await pushMasterHotelsToCloud(cfg, localFallback);
         }
 
-        // Also sync saved quotations (compact format)
-        const remoteQuotes = await pullQuotationsFromCloud(cfg);
-        if (remoteQuotes) {
-          const merged = mergeCloudQuotations(remoteQuotes);
-          setSavedCount(merged.length);
-          // Push any local-only quotations up to Firebase
-          const remoteIds = new Set(remoteQuotes.map((q) => q.id));
-          for (const localQuote of merged) {
-            if (!remoteIds.has(localQuote.id)) {
-              void pushQuotationToCloud(localQuote, cfg).catch(() => {});
+        // Also sync saved quotations (compact format) without failing Hotel Master status
+        try {
+          const remoteQuotes = await pullQuotationsFromCloud(cfg);
+          if (remoteQuotes) {
+            const merged = mergeCloudQuotations(remoteQuotes);
+            setSavedCount(merged.length);
+            // Push any local-only quotations up to Firebase
+            const remoteIds = new Set(remoteQuotes.map((q) => q.id));
+            for (const localQuote of merged) {
+              if (!remoteIds.has(localQuote.id)) {
+                void pushQuotationToCloud(localQuote, cfg).catch(() => {});
+              }
             }
           }
+        } catch (quoteErr) {
+          console.warn('Quotation cloud sync skipped (check Firebase rules for mastitrips/quotations):', quoteErr);
         }
 
         setCloudStatus('synced');
