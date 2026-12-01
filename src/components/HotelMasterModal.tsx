@@ -14,9 +14,9 @@ import {
 } from '../utils/hotelMasterCloud';
 import {
   deleteMasterHotel,
-  exportMasterHotelsCSV,
+  exportMasterHotelsExcel,
   getMasterDestinations,
-  importMasterHotelsFromCSV,
+  importMasterHotelsFromFile,
   toggleMasterHotelActive,
   upsertMasterHotel,
 } from '../utils/hotelMasterStorage';
@@ -42,6 +42,7 @@ import {
   CloudOff,
   RefreshCw,
   Eye,
+  FileSpreadsheet,
 } from 'lucide-react';
 
 interface HotelMasterModalProps {
@@ -179,27 +180,39 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
     onNotify?.(`Deleted "${hotel.hotelName}" from Hotel Master Database`);
   };
 
-  const handleExportCSV = () => {
-    const csv = exportMasterHotelsCSV(masterHotels);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const handleExportExcel = () => {
+    const xml = exportMasterHotelsExcel(masterHotels, false);
+    const blob = new Blob([xml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `mastitrips-hotel-master-${new Date().toISOString().split('T')[0]}.csv`;
+    a.download = `MastiTrips-Hotel-Master-${new Date().toISOString().split('T')[0]}.xls`;
     a.click();
     URL.revokeObjectURL(url);
-    onNotify?.('Exported Hotel Master Database to CSV');
+    onNotify?.('Exported styled Hotel Master Excel sheet (.xls)');
   };
 
-  const handleImportCSV = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleDownloadTemplate = () => {
+    const xml = exportMasterHotelsExcel(masterHotels, true);
+    const blob = new Blob([xml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'MastiTrips-Hotel-Master-Template.xls';
+    a.click();
+    URL.revokeObjectURL(url);
+    onNotify?.('Downloaded standard Hotel Master Excel Template (.xls)');
+  };
+
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       const text = String(reader.result || '');
-      const { hotels, importedCount } = importMasterHotelsFromCSV(masterHotels, text);
+      const { hotels, importedCount } = importMasterHotelsFromFile(masterHotels, text);
       onChangeMasterHotels(hotels);
-      onNotify?.(`Imported ${importedCount} rate row(s) from CSV`);
+      onNotify?.(`Imported ${importedCount} rate row(s) into Hotel Master`);
     };
     reader.readAsText(file);
     e.target.value = '';
@@ -381,25 +394,36 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".csv,text/csv"
-                  onChange={handleImportCSV}
+                  accept=".xls,.xml,.csv,text/csv,application/vnd.ms-excel"
+                  onChange={handleImportFile}
                   className="hidden"
                 />
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={handleDownloadTemplate}
+                  title="Download Standard Styled Excel Import Template"
                   className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold transition cursor-pointer"
                 >
-                  <Upload className="w-3.5 h-3.5 text-blue-400" />
-                  <span className="hidden sm:inline">Import CSV</span>
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-amber-400" />
+                  <span className="hidden sm:inline">Template</span>
                 </button>
                 <button
                   type="button"
-                  onClick={handleExportCSV}
+                  onClick={() => fileInputRef.current?.click()}
+                  title="Import Excel (.xls) or CSV file"
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold transition cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5 text-blue-400" />
+                  <span className="hidden sm:inline">Import</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportExcel}
+                  title="Export Styled Excel Rate Sheet (.xls)"
                   className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold transition cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="hidden sm:inline">Export CSV</span>
+                  <span className="hidden sm:inline">Export Excel</span>
                 </button>
                 <button
                   type="button"

@@ -468,3 +468,213 @@ export function importMasterHotelsFromCSV(existing: MasterHotel[], csvText: stri
   saveMasterHotels(result);
   return { hotels: result, importedCount: importedRows };
 }
+
+function escapeXml(val: string | number | boolean | undefined): string {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+const EXCEL_COL_WIDTHS = [95, 175, 85, 115, 145, 105, 55, 130, 145, 85, 85, 70, 95, 95, 160];
+const EXCEL_HEADERS = [
+  'Destination',
+  'Hotel Name',
+  'Star Category',
+  'Location',
+  'Supplier Name',
+  'Supplier Contact',
+  'Active',
+  'Room Category',
+  'Season',
+  'Valid From',
+  'Valid To',
+  'Meal Plan',
+  'Double Rate',
+  'Extra Bed Rate',
+  'Notes',
+];
+
+export function exportMasterHotelsExcel(hotels: MasterHotel[], isTemplate = false): string {
+  const dataRows: Array<Array<string | number>> = [];
+
+  if (isTemplate) {
+    dataRows.push(
+      ['Shimla', 'Sample Heritage Hotel', '4 Star', 'Mall Road', 'Around Chandigarh Hospitality', '+91 98000 00000', 'Yes', 'Deluxe Room', 'Off-Season (01 Jul 26 - 31 Mar 27)', '2026-07-01', '2027-03-31', 'CP', 3200, 900, 'Sample row - edit or replace'],
+      ['Shimla', 'Sample Heritage Hotel', '4 Star', 'Mall Road', 'Around Chandigarh Hospitality', '+91 98000 00000', 'Yes', 'Deluxe Room', 'Peak Summer (15 Apr 26 - 30 Jun 26)', '2026-04-15', '2026-06-30', 'MAP', 4800, 1200, 'Sample row - edit or replace']
+    );
+  } else {
+    for (const h of hotels) {
+      if (h.roomCategories.length === 0) {
+        dataRows.push([
+          h.destination, h.hotelName, h.starCategory, h.location, h.supplierName,
+          h.supplierContact || '', h.isActive ? 'Yes' : 'No', '', '', '', '', 'CP', 0, 0, h.notes || '',
+        ]);
+        continue;
+      }
+      for (const cat of h.roomCategories) {
+        for (const r of cat.rates) {
+          dataRows.push([
+            h.destination,
+            h.hotelName,
+            h.starCategory,
+            h.location,
+            h.supplierName,
+            h.supplierContact || '',
+            h.isActive ? 'Yes' : 'No',
+            cat.name,
+            r.seasonName,
+            r.validFrom,
+            r.validTo,
+            r.mealPlan,
+            r.doubleRate,
+            r.extraBedRate,
+            h.notes || '',
+          ]);
+        }
+      }
+    }
+  }
+
+  const colsXml = EXCEL_COL_WIDTHS.map((w) => `<Column ss:AutoFitWidth="0" ss:Width="${w}"/>`).join('');
+  const headerCellsXml = EXCEL_HEADERS.map(
+    (h) => `<Cell ss:StyleID="Header"><Data ss:Type="String">${escapeXml(h)}</Data></Cell>`
+  ).join('');
+
+  const bodyRowsXml = dataRows
+    .map((row, idx) => {
+      const alt = idx % 2 === 1;
+      const cells = row
+        .map((val, colIdx) => {
+          if (colIdx === 12 || colIdx === 13) {
+            return `<Cell ss:StyleID="${alt ? 'CurrencyAlt' : 'Currency'}"><Data ss:Type="Number">${Number(val) || 0}</Data></Cell>`;
+          }
+          const centered = colIdx === 2 || colIdx === 6 || colIdx === 9 || colIdx === 10 || colIdx === 11;
+          const style = centered ? (alt ? 'CenterAlt' : 'Center') : (alt ? 'CellAlt' : 'Cell');
+          return `<Cell ss:StyleID="${style}"><Data ss:Type="String">${escapeXml(val)}</Data></Cell>`;
+        })
+        .join('');
+      return `<Row ss:Height="20">${cells}</Row>`;
+    })
+    .join('');
+
+  const guideRows = [
+    ['Column', 'Accepted Values / Format', 'Example'],
+    ['Destination *', 'City / Hill station name (Required)', 'Manali'],
+    ['Hotel Name *', 'Property name (Required)', 'Eco Eden Resort 4*'],
+    ['Star Category', '2 Star | 3 Star | 4 Star | 5 Star | Heritage | Boutique | Resort | Homestay', '4 Star'],
+    ['Active', 'Yes or No (defaults to Yes)', 'Yes'],
+    ['Room Category', 'Room type name', 'Deluxe Room'],
+    ['Season', 'Season or deal name', 'Off-Season (01 Jul 26 - 31 Mar 27)'],
+    ['Valid From / To', 'YYYY-MM-DD format (or leave blank)', '2026-07-01'],
+    ['Meal Plan', 'EP | CP | MAP | AP | Custom', 'CP'],
+    ['Double Rate', 'Numeric rate in INR (no commas/symbols)', '3500'],
+    ['Extra Bed Rate', 'Numeric rate in INR (no commas/symbols)', '1000'],
+  ]
+    .map((r, i) => {
+      const st = i === 0 ? 'Header' : i % 2 === 1 ? 'Cell' : 'CellAlt';
+      return `<Row ss:Height="20">${r
+        .map((c) => `<Cell ss:StyleID="${st}"><Data ss:Type="String">${escapeXml(c)}</Data></Cell>`)
+        .join('')}</Row>`;
+    })
+    .join('');
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+ xmlns:o="urn:schemas-microsoft-com:office:office"
+ xmlns:x="urn:schemas-microsoft-com:office:excel"
+ xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+ <Styles>
+  <Style ss:ID="Title"><Font ss:FontName="Calibri" ss:Size="14" ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#1E3A8A" ss:Pattern="Solid"/><Alignment ss:Vertical="Center" ss:Indent="1"/></Style>
+  <Style ss:ID="Subtitle"><Font ss:FontName="Calibri" ss:Size="10" ss:Italic="1" ss:Color="#334155"/><Interior ss:Color="#EFF6FF" ss:Pattern="Solid"/><Alignment ss:Vertical="Center" ss:Indent="1"/></Style>
+  <Style ss:ID="Header"><Font ss:FontName="Calibri" ss:Size="10" ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#0F172A" ss:Pattern="Solid"/><Alignment ss:Vertical="Center" ss:Horizontal="Center"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#334155"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#334155"/></Borders></Style>
+  <Style ss:ID="Cell"><Font ss:FontName="Calibri" ss:Size="10" ss:Color="#0F172A"/><Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/><Alignment ss:Vertical="Center"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders></Style>
+  <Style ss:ID="CellAlt"><Font ss:FontName="Calibri" ss:Size="10" ss:Color="#0F172A"/><Interior ss:Color="#F8FAFC" ss:Pattern="Solid"/><Alignment ss:Vertical="Center"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders></Style>
+  <Style ss:ID="Center"><Font ss:FontName="Calibri" ss:Size="10" ss:Bold="1" ss:Color="#1E293B"/><Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/><Alignment ss:Vertical="Center" ss:Horizontal="Center"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders></Style>
+  <Style ss:ID="CenterAlt"><Font ss:FontName="Calibri" ss:Size="10" ss:Bold="1" ss:Color="#1E293B"/><Interior ss:Color="#F8FAFC" ss:Pattern="Solid"/><Alignment ss:Vertical="Center" ss:Horizontal="Center"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders></Style>
+  <Style ss:ID="Currency"><Font ss:FontName="Calibri" ss:Size="10" ss:Bold="1" ss:Color="#1D4ED8"/><Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/><Alignment ss:Vertical="Center" ss:Horizontal="Right"/><NumberFormat ss:Format="&#8377;#,##0"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders></Style>
+  <Style ss:ID="CurrencyAlt"><Font ss:FontName="Calibri" ss:Size="10" ss:Bold="1" ss:Color="#1D4ED8"/><Interior ss:Color="#F8FAFC" ss:Pattern="Solid"/><Alignment ss:Vertical="Center" ss:Horizontal="Right"/><NumberFormat ss:Format="&#8377;#,##0"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders></Style>
+ </Styles>
+ <Worksheet ss:Name="Hotel Master Rates">
+  <Table>
+   ${colsXml}
+   <Row ss:Height="28"><Cell ss:MergeAcross="14" ss:StyleID="Title"><Data ss:Type="String">MastiTrips CRM — Hotel Master Rate Sheet (${isTemplate ? 'Standard Import Template' : `${hotels.length} Properties`})</Data></Cell></Row>
+   <Row ss:Height="20"><Cell ss:MergeAcross="14" ss:StyleID="Subtitle"><Data ss:Type="String">Edit rates below and import directly back into MastiTrips Hotel Master. Do not rename the column headers in Row 3.</Data></Cell></Row>
+   <Row ss:Height="24">${headerCellsXml}</Row>
+   ${bodyRowsXml}
+  </Table>
+  <WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">
+   <FreezePanes/>
+   <FrozenNoSplit/>
+   <SplitHorizontal>3</SplitHorizontal>
+   <TopRowBottomPane>3</TopRowBottomPane>
+  </WorksheetOptions>
+ </Worksheet>
+ <Worksheet ss:Name="Import Guide">
+  <Table>
+   <Column ss:Width="130"/><Column ss:Width="340"/><Column ss:Width="200"/>
+   ${guideRows}
+  </Table>
+ </Worksheet>
+</Workbook>`;
+}
+
+export function importMasterHotelsFromFile(
+  existing: MasterHotel[],
+  content: string
+): { hotels: MasterHotel[]; importedCount: number } {
+  const trimmed = content.trim();
+  if (!trimmed.startsWith('<?xml') && !trimmed.includes('<Workbook')) {
+    return importMasterHotelsFromCSV(existing, content);
+  }
+
+  const doc = new DOMParser().parseFromString(content, 'application/xml');
+  const worksheets = Array.from(doc.getElementsByTagName('Worksheet'));
+  const targetSheet =
+    worksheets.find((ws) => ws.getAttribute('ss:Name') === 'Hotel Master Rates') || worksheets[0];
+  if (!targetSheet) return { hotels: existing, importedCount: 0 };
+
+  const xmlRows = Array.from(targetSheet.getElementsByTagName('Row'));
+  const csvLines: string[] = [];
+  let foundHeader = false;
+
+  for (const rowEl of xmlRows) {
+    const cells = Array.from(rowEl.getElementsByTagName('Cell'));
+    const vals: string[] = [];
+    let colCursor = 0;
+
+    for (const cell of cells) {
+      const idxAttr = cell.getAttribute('ss:Index');
+      if (idxAttr) {
+        const targetIdx = Math.max(0, Number(idxAttr) - 1);
+        while (colCursor < targetIdx) {
+          vals.push('');
+          colCursor++;
+        }
+      }
+      const dataEl = cell.getElementsByTagName('Data')[0];
+      vals.push((dataEl?.textContent || '').trim());
+      colCursor++;
+    }
+
+    if (!foundHeader) {
+      if ((vals[0] || '').toLowerCase() === 'destination') {
+        foundHeader = true;
+        csvLines.push(vals.map(escapeCsvField).join(','));
+      }
+      continue;
+    }
+
+    if (vals.some(Boolean)) {
+      csvLines.push(vals.map(escapeCsvField).join(','));
+    }
+  }
+
+  if (csvLines.length < 2) {
+    return { hotels: existing, importedCount: 0 };
+  }
+  return importMasterHotelsFromCSV(existing, csvLines.join('\n'));
+}
