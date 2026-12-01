@@ -149,6 +149,21 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
     });
   }, [masterHotels, searchQuery, filterDestination, filterStar, filterStatus]);
 
+  const groupedByCity = useMemo(() => {
+    const map = new Map<string, MasterHotel[]>();
+    const sorted = [...filteredHotels].sort((a, b) => {
+      const d = a.destination.trim().localeCompare(b.destination.trim());
+      return d !== 0 ? d : a.hotelName.trim().localeCompare(b.hotelName.trim());
+    });
+    for (const h of sorted) {
+      const city = h.destination.trim() || 'Other';
+      const list = map.get(city) || [];
+      list.push(h);
+      map.set(city, list);
+    }
+    return Array.from(map.entries());
+  }, [filteredHotels]);
+
   if (!isOpen) return null;
 
   const handleSaveHotel = (e: React.FormEvent) => {
@@ -1047,27 +1062,42 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                 </select>
               </div>
 
-              {/* Hotels Grid */}
-              {filteredHotels.length === 0 ? (
+              {/* Hotels Grid Grouped by Main City */}
+              {groupedByCity.length === 0 ? (
                 <div className="bg-white rounded-xl border border-dashed border-slate-300 p-10 text-center text-slate-500">
                   No master hotels match your filters. Click <strong>Add Hotel</strong> to create one.
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {filteredHotels.map((hotel) => {
-                    const rateCount = hotel.roomCategories.reduce((acc, c) => acc + c.rates.length, 0);
-                    const minDouble = hotel.roomCategories.reduce((min, c) => {
-                      const catMin = c.rates.reduce((m, r) => Math.min(m, r.doubleRate), Infinity);
-                      return Math.min(min, catMin);
-                    }, Infinity);
+                <div className="space-y-4">
+                  {groupedByCity.map(([city, cityHotels]) => (
+                    <div key={city} className="space-y-2.5">
+                      <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-blue-50/90 border border-blue-200/80">
+                        <div className="flex items-center gap-2">
+                          <MapPin className="w-4 h-4 text-blue-600" />
+                          <span className="text-xs font-extrabold uppercase tracking-wider text-blue-950 font-brand">
+                            {city}
+                          </span>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-md bg-white border border-blue-200 text-[11px] font-bold text-blue-700 tabular-nums">
+                          {cityHotels.length} {cityHotels.length === 1 ? 'Hotel' : 'Hotels'}
+                        </span>
+                      </div>
 
-                    return (
-                      <div
-                        key={hotel.id}
-                        className={`bg-white rounded-xl border p-3.5 transition flex flex-col justify-between gap-2.5 ${
-                          hotel.isActive ? 'border-slate-200 hover:border-blue-300' : 'border-slate-200 opacity-65 bg-slate-50'
-                        }`}
-                      >
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {cityHotels.map((hotel) => {
+                          const rateCount = hotel.roomCategories.reduce((acc, c) => acc + c.rates.length, 0);
+                          const minDouble = hotel.roomCategories.reduce((min, c) => {
+                            const catMin = c.rates.reduce((m, r) => Math.min(m, r.doubleRate), Infinity);
+                            return Math.min(min, catMin);
+                          }, Infinity);
+
+                          return (
+                            <div
+                              key={hotel.id}
+                              className={`bg-white rounded-xl border p-3.5 transition flex flex-col justify-between gap-2.5 ${
+                                hotel.isActive ? 'border-slate-200 hover:border-blue-300' : 'border-slate-200 opacity-65 bg-slate-50'
+                              }`}
+                            >
                         <div className="flex items-start justify-between gap-2">
                           <div>
                             <div className="flex items-center gap-2 flex-wrap">
@@ -1171,6 +1201,9 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                       </div>
                     );
                   })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>

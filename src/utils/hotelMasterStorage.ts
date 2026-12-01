@@ -498,41 +498,70 @@ const EXCEL_HEADERS = [
 ];
 
 export function exportMasterHotelsExcel(hotels: MasterHotel[], isTemplate = false): string {
-  const dataRows: Array<Array<string | number>> = [];
+  // Group & sort hotels by Main City (Destination) -> Hotel Name
+  const sortedHotels = [...hotels].sort((a, b) => {
+    const destCmp = a.destination.trim().localeCompare(b.destination.trim());
+    if (destCmp !== 0) return destCmp;
+    return a.hotelName.trim().localeCompare(b.hotelName.trim());
+  });
+
+  type ExcelRowItem =
+    | { kind: 'group'; city: string; hotelCount: number }
+    | { kind: 'data'; cols: Array<string | number> };
+
+  const rowsToRender: ExcelRowItem[] = [];
 
   if (isTemplate) {
-    dataRows.push(
-      ['Shimla', 'Sample Heritage Hotel', '4 Star', 'Mall Road', 'Around Chandigarh Hospitality', '+91 98000 00000', 'Yes', 'Deluxe Room', 'Off-Season (01 Jul 26 - 31 Mar 27)', '2026-07-01', '2027-03-31', 'CP', 3200, 900, 'Sample row - edit or replace'],
-      ['Shimla', 'Sample Heritage Hotel', '4 Star', 'Mall Road', 'Around Chandigarh Hospitality', '+91 98000 00000', 'Yes', 'Deluxe Room', 'Peak Summer (15 Apr 26 - 30 Jun 26)', '2026-04-15', '2026-06-30', 'MAP', 4800, 1200, 'Sample row - edit or replace']
+    rowsToRender.push(
+      { kind: 'group', city: 'Shimla', hotelCount: 1 },
+      { kind: 'data', cols: ['Shimla', 'Sample Heritage Hotel', '4 Star', 'Mall Road', 'Around Chandigarh Hospitality', '+91 98000 00000', 'Yes', 'Deluxe Room', 'Off-Season (01 Jul 26 - 31 Mar 27)', '2026-07-01', '2027-03-31', 'CP', 3200, 900, 'Sample row - edit or replace'] },
+      { kind: 'data', cols: ['Shimla', 'Sample Heritage Hotel', '4 Star', 'Mall Road', 'Around Chandigarh Hospitality', '+91 98000 00000', 'Yes', 'Deluxe Room', 'Peak Summer (15 Apr 26 - 30 Jun 26)', '2026-04-15', '2026-06-30', 'MAP', 4800, 1200, 'Sample row - edit or replace'] }
     );
   } else {
-    for (const h of hotels) {
-      if (h.roomCategories.length === 0) {
-        dataRows.push([
-          h.destination, h.hotelName, h.starCategory, h.location, h.supplierName,
-          h.supplierContact || '', h.isActive ? 'Yes' : 'No', '', '', '', '', 'CP', 0, 0, h.notes || '',
-        ]);
-        continue;
-      }
-      for (const cat of h.roomCategories) {
-        for (const r of cat.rates) {
-          dataRows.push([
-            h.destination,
-            h.hotelName,
-            h.starCategory,
-            h.location,
-            h.supplierName,
-            h.supplierContact || '',
-            h.isActive ? 'Yes' : 'No',
-            cat.name,
-            r.seasonName,
-            r.validFrom,
-            r.validTo,
-            r.mealPlan,
-            r.doubleRate,
-            r.extraBedRate,
-            h.notes || '',
-          ]);
+    const byCity = new Map<string, MasterHotel[]>();
+    for (const h of sortedHotels) {
+      const city = h.destination.trim() || 'Other';
+      const list = byCity.get(city) || [];
+      list.push(h);
+      byCity.set(city, list);
+    }
+
+    for (const [city, cityHotels] of byCity.entries()) {
+      rowsToRender.push({ kind: 'group', city, hotelCount: cityHotels.length });
+      for (const h of cityHotels) {
+        if (h.roomCategories.length === 0) {
+          rowsToRender.push({
+            kind: 'data',
+            cols: [
+              h.destination, h.hotelName, h.starCategory, h.location, h.supplierName,
+              h.supplierContact || '', h.isActive ? 'Yes' : 'No', '', '', '', '', 'CP', 0, 0, h.notes || '',
+            ],
+          });
+          continue;
+        }
+        for (const cat of h.roomCategories) {
+          for (const r of cat.rates) {
+            rowsToRender.push({
+              kind: 'data',
+              cols: [
+                h.destination,
+                h.hotelName,
+                h.starCategory,
+                h.location,
+                h.supplierName,
+                h.supplierContact || '',
+                h.isActive ? 'Yes' : 'No',
+                cat.name,
+                r.seasonName,
+                r.validFrom,
+                r.validTo,
+                r.mealPlan,
+                r.doubleRate,
+                r.extraBedRate,
+                h.notes || '',
+              ],
+            });
+          }
         }
       }
     }
@@ -543,10 +572,16 @@ export function exportMasterHotelsExcel(hotels: MasterHotel[], isTemplate = fals
     (h) => `<Cell ss:StyleID="Header"><Data ss:Type="String">${escapeXml(h)}</Data></Cell>`
   ).join('');
 
-  const bodyRowsXml = dataRows
-    .map((row, idx) => {
-      const alt = idx % 2 === 1;
-      const cells = row
+  let dataIdx = 0;
+  const bodyRowsXml = rowsToRender
+    .map((item) => {
+      if (item.kind === 'group') {
+        return `<Row ss:Height="22"><Cell ss:MergeAcross="14" ss:StyleID="CityGroup"><Data ss:Type="String">${escapeXml(
+          `CITY: ${item.city.toUpperCase()} (${item.hotelCount} ${item.hotelCount === 1 ? 'Hotel' : 'Hotels'})`
+        )}</Data></Cell></Row>`;
+      }
+      const alt = dataIdx++ % 2 === 1;
+      const cells = item.cols
         .map((val, colIdx) => {
           if (colIdx === 12 || colIdx === 13) {
             return `<Cell ss:StyleID="${alt ? 'CurrencyAlt' : 'Currency'}"><Data ss:Type="Number">${Number(val) || 0}</Data></Cell>`;
@@ -590,6 +625,7 @@ export function exportMasterHotelsExcel(hotels: MasterHotel[], isTemplate = fals
  <Styles>
   <Style ss:ID="Title"><Font ss:FontName="Calibri" ss:Size="14" ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#1E3A8A" ss:Pattern="Solid"/><Alignment ss:Vertical="Center" ss:Indent="1"/></Style>
   <Style ss:ID="Subtitle"><Font ss:FontName="Calibri" ss:Size="10" ss:Italic="1" ss:Color="#334155"/><Interior ss:Color="#EFF6FF" ss:Pattern="Solid"/><Alignment ss:Vertical="Center" ss:Indent="1"/></Style>
+  <Style ss:ID="CityGroup"><Font ss:FontName="Calibri" ss:Size="11" ss:Bold="1" ss:Color="#1E3A8A"/><Interior ss:Color="#DBEAFE" ss:Pattern="Solid"/><Alignment ss:Vertical="Center" ss:Indent="1"/><Borders><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#93C5FD"/><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#93C5FD"/></Borders></Style>
   <Style ss:ID="Header"><Font ss:FontName="Calibri" ss:Size="10" ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#0F172A" ss:Pattern="Solid"/><Alignment ss:Vertical="Center" ss:Horizontal="Center"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#334155"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#334155"/></Borders></Style>
   <Style ss:ID="Cell"><Font ss:FontName="Calibri" ss:Size="10" ss:Color="#0F172A"/><Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/><Alignment ss:Vertical="Center"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders></Style>
   <Style ss:ID="CellAlt"><Font ss:FontName="Calibri" ss:Size="10" ss:Color="#0F172A"/><Interior ss:Color="#F8FAFC" ss:Pattern="Solid"/><Alignment ss:Vertical="Center"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders></Style>
@@ -669,6 +705,7 @@ export function importMasterHotelsFromFile(
     }
 
     if (vals.some(Boolean)) {
+      if (vals[0].startsWith('CITY:')) continue;
       csvLines.push(vals.map(escapeCsvField).join(','));
     }
   }
