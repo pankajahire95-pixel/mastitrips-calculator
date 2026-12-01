@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { MasterHotel, MealPlanType, SeasonRateEntry } from '../types';
+import { filterRatesForTravelDate } from '../utils/hotelMasterStorage';
 import { formatINR } from '../utils/formatters';
 import { Building2, Calendar, Check, MapPin, Star, X } from 'lucide-react';
 
@@ -42,13 +43,8 @@ export const RateSelectionModal: React.FC<RateSelectionModalProps> = ({
     setSelectedMealPlan('ALL');
     setShowAllDates(false);
 
-    // Prefer a rate whose validity covers travelDate, otherwise first rate
-    const matchingRate =
-      (travelDate &&
-        firstCat.rates.find(
-          (r) => (!r.validFrom || travelDate >= r.validFrom) && (!r.validTo || travelDate <= r.validTo)
-        )) ||
-      firstCat.rates[0];
+    const matchingList = travelDate ? filterRatesForTravelDate(firstCat.rates, travelDate) : firstCat.rates;
+    const matchingRate = matchingList[0] || firstCat.rates[0];
     setSelectedRateId(matchingRate?.id || '');
   }, [hotel, travelDate]);
 
@@ -60,9 +56,7 @@ export const RateSelectionModal: React.FC<RateSelectionModalProps> = ({
   const dateFilteredCategoryRates: SeasonRateEntry[] = useMemo(() => {
     if (!activeCategory) return [];
     if (!travelDate || showAllDates) return activeCategory.rates;
-    return activeCategory.rates.filter(
-      (r) => (!r.validFrom || travelDate >= r.validFrom) && (!r.validTo || travelDate <= r.validTo)
-    );
+    return filterRatesForTravelDate(activeCategory.rates, travelDate);
   }, [activeCategory, travelDate, showAllDates]);
 
   const availableMealPlans = useMemo(() => {

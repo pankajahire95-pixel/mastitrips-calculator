@@ -225,6 +225,39 @@ export function findMasterHotelsByDestination(hotels: MasterHotel[], destination
   });
 }
 
+/**
+ * Filter a room category's rates for a given Travel Date.
+ * When a narrower / Peak Season date range covers the travelDate, broader
+ * overlapping season ranges for the same meal plan are excluded.
+ */
+export function filterRatesForTravelDate(rates: SeasonRateEntry[], travelDate?: string): SeasonRateEntry[] {
+  if (!travelDate) return rates;
+
+  const matching = rates.filter(
+    (r) => (!r.validFrom || travelDate >= r.validFrom) && (!r.validTo || travelDate <= r.validTo)
+  );
+  if (matching.length <= 1) return matching;
+
+  const getSpanMs = (r: SeasonRateEntry): number => {
+    if (!r.validFrom || !r.validTo) return Number.MAX_SAFE_INTEGER;
+    const from = Date.parse(r.validFrom);
+    const to = Date.parse(r.validTo);
+    if (Number.isNaN(from) || Number.isNaN(to)) return Number.MAX_SAFE_INTEGER;
+    return Math.max(0, to - from);
+  };
+
+  const minSpanByPlan = new Map<MealPlanType, number>();
+  for (const r of matching) {
+    const span = getSpanMs(r);
+    const prev = minSpanByPlan.get(r.mealPlan);
+    if (prev === undefined || span < prev) {
+      minSpanByPlan.set(r.mealPlan, span);
+    }
+  }
+
+  return matching.filter((r) => getSpanMs(r) === minSpanByPlan.get(r.mealPlan));
+}
+
 function escapeCsvField(val: string | number | boolean | undefined): string {
   const str = String(val ?? '');
   if (str.includes(',') || str.includes('"') || str.includes('\n')) {

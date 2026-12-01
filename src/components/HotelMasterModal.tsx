@@ -15,6 +15,7 @@ import {
 import {
   deleteMasterHotel,
   exportMasterHotelsExcel,
+  filterRatesForTravelDate,
   getMasterDestinations,
   importMasterHotelsFromFile,
   toggleMasterHotelActive,
@@ -161,16 +162,10 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
 
   const groupedByCity = useMemo(() => {
     const getEffectiveMinRate = (h: MasterHotel): number => {
-      const allRates = h.roomCategories.flatMap((c) => c.rates);
       const dateRates = activeTravelDate
-        ? allRates.filter(
-            (r) =>
-              (!r.validFrom || activeTravelDate >= r.validFrom) &&
-              (!r.validTo || activeTravelDate <= r.validTo)
-          )
-        : [];
-      const relevant = dateRates.length > 0 ? dateRates : allRates;
-      return relevant.reduce((m, r) => Math.min(m, r.doubleRate), Infinity);
+        ? h.roomCategories.flatMap((c) => filterRatesForTravelDate(c.rates, activeTravelDate))
+        : h.roomCategories.flatMap((c) => c.rates);
+      return dateRates.reduce((m, r) => Math.min(m, r.doubleRate), Infinity);
     };
 
     const map = new Map<string, MasterHotel[]>();
@@ -668,12 +663,7 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
 
                 <div className="space-y-3 mt-3">
                   {viewingHotel.roomCategories.map((cat) => {
-                    const catRates = [...cat.rates]
-                      .filter((r) =>
-                        !activeTravelDate ||
-                        ((!r.validFrom || activeTravelDate >= r.validFrom) &&
-                          (!r.validTo || activeTravelDate <= r.validTo))
-                      )
+                    const catRates = [...(activeTravelDate ? filterRatesForTravelDate(cat.rates, activeTravelDate) : cat.rates)]
                       .sort((a, b) => a.doubleRate - b.doubleRate);
 
                     return (
@@ -1285,11 +1275,7 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                           const allRates = hotel.roomCategories.flatMap((c) => c.rates);
                           const rateCount = allRates.length;
                           const dateRates = activeTravelDate
-                            ? allRates.filter(
-                                (r) =>
-                                  (!r.validFrom || activeTravelDate >= r.validFrom) &&
-                                  (!r.validTo || activeTravelDate <= r.validTo)
-                              )
+                            ? hotel.roomCategories.flatMap((c) => filterRatesForTravelDate(c.rates, activeTravelDate))
                             : [];
                           const relevantRates = activeTravelDate ? dateRates : allRates;
                           const minDouble = relevantRates.reduce((m, r) => Math.min(m, r.doubleRate), Infinity);
