@@ -486,9 +486,9 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
           </button>
         </div>
       ) : (
-        <div className="space-y-2">
-          {/* Mobile Card View (< md) */}
-          <div className="md:hidden space-y-2.5">
+        <div className="space-y-2.5">
+          {/* Mobile & Tablet Card View (< lg) */}
+          <div className="lg:hidden grid grid-cols-1 md:grid-cols-2 gap-3">
             {hotels.map((rawHotel, hotelIndex) => {
               const { normalized, options, selectedOptionId } = ensureHotelWithOptions(rawHotel);
               const calc = calculateHotelItemCost(normalized, roomAllocation);
@@ -689,21 +689,21 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
             })}
           </div>
 
-          {/* Desktop Table View (md+) */}
-          <div className="hidden md:block border border-slate-200 rounded-lg shadow-2xs overflow-x-auto bg-white">
-            <table className="min-w-[740px] lg:min-w-0 w-full text-left text-xs border-collapse">
+          {/* Desktop Table View (lg+) */}
+          <div className="hidden lg:block border border-slate-200 rounded-xl shadow-2xs overflow-x-auto bg-white">
+            <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 whitespace-nowrap">
               <tr>
-                <th className="py-2 px-1 text-center w-6">#</th>
-                <th className="py-2 px-1.5 w-22">Destination *</th>
-                <th className="py-2 px-1 text-center w-11">Nts</th>
-                <th className="py-2 px-1.5">Hotel Name / Master *</th>
-                <th className="py-2 px-1.5 w-28">Room Category</th>
-                <th className="py-2 px-1 text-center w-20">Plan</th>
-                <th className="py-2 px-1.5 w-20 text-right">Dbl Rate</th>
-                <th className="py-2 px-1.5 w-18 text-right">Ex. Bed</th>
-                <th className="py-2 px-1.5 w-20 text-right">Subtotal</th>
-                <th className="py-2 px-1 text-center w-12">Actions</th>
+                <th className="py-2.5 px-2 text-center w-8">#</th>
+                <th className="py-2.5 px-2 w-28">Destination *</th>
+                <th className="py-2.5 px-1.5 text-center w-14">Nts</th>
+                <th className="py-2.5 px-2">Hotel Name / Master *</th>
+                <th className="py-2.5 px-2 w-36">Room Category</th>
+                <th className="py-2.5 px-1.5 text-center w-22">Plan</th>
+                <th className="py-2.5 px-2 w-24 text-right">Dbl Rate</th>
+                <th className="py-2.5 px-2 w-22 text-right">Ex. Bed</th>
+                <th className="py-2.5 px-2.5 w-24 text-right">Subtotal</th>
+                <th className="py-2.5 px-1.5 text-center w-16">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 bg-white">

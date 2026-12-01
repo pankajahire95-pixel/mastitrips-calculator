@@ -210,8 +210,8 @@ export const LiveSummary: React.FC<LiveSummaryProps> = ({
               <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
                 {pricingSettings.markupType === 'percentage' ? 'Markup %' : 'Markup ₹'}
               </label>
-              <div className="relative">
-                <span className="absolute left-2 top-1 text-xs font-bold text-slate-400">
+              <div className="flex items-center bg-white border border-slate-300 rounded-md px-2 py-1 focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500">
+                <span className="text-xs font-bold text-slate-400 mr-1.5 select-none">
                   {pricingSettings.markupType === 'percentage' ? '%' : '₹'}
                 </span>
                 <input
@@ -219,7 +219,7 @@ export const LiveSummary: React.FC<LiveSummaryProps> = ({
                   min="0"
                   value={pricingSettings.markupValue || ''}
                   onChange={(e) => updateMarkupValue(parsePositiveNumber(e.target.value, 0))}
-                  className="w-full bg-white border border-slate-300 rounded-md px-2 pl-5 py-1 text-xs font-bold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  className="w-full bg-transparent text-xs font-bold text-slate-900 tabular-nums focus:outline-none"
                 />
               </div>
             </div>

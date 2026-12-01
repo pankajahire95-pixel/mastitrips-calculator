@@ -39,9 +39,9 @@ export const PackageDetailsSection: React.FC<PackageDetailsSectionProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
         {/* Package Name */}
-        <div className="lg:col-span-4">
+        <div className="sm:col-span-2 lg:col-span-4">
           <label className="block text-[11px] font-semibold text-slate-700 mb-1">
             Tour Package Name <span className="text-rose-500">*</span>
           </label>
@@ -50,7 +50,7 @@ export const PackageDetailsSection: React.FC<PackageDetailsSectionProps> = ({
             placeholder="e.g. Royal Rajasthan Heritage & Desert Tour"
             value={packageDetails.packageName}
             onChange={(e) => updateField('packageName', e.target.value)}
-            className="w-full bg-slate-50/70 border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
+            className="w-full bg-slate-50/70 border border-slate-300 rounded-lg px-3 py-2 text-[13px] font-semibold text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
           />
         </div>
 
@@ -62,10 +62,10 @@ export const PackageDetailsSection: React.FC<PackageDetailsSectionProps> = ({
           </label>
           <input
             type="text"
-            placeholder="e.g. Udaipur - Jodhpur - Jaisalmer"
+            placeholder="e.g. Shimla - Manali"
             value={packageDetails.destination}
             onChange={(e) => updateField('destination', e.target.value)}
-            className="w-full bg-slate-50/70 border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
+            className="w-full bg-slate-50/70 border border-slate-300 rounded-lg px-3 py-2 text-[13px] font-semibold text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
           />
         </div>
 
@@ -79,12 +79,12 @@ export const PackageDetailsSection: React.FC<PackageDetailsSectionProps> = ({
             type="date"
             value={packageDetails.travelDate}
             onChange={(e) => updateField('travelDate', e.target.value)}
-            className="w-full bg-slate-50/70 border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
+            className="w-full bg-slate-50/70 border border-slate-300 rounded-lg px-2.5 py-2 text-[13px] font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
           />
         </div>
 
         {/* Duration Days & Nights */}
-        <div className="lg:col-span-2 grid grid-cols-2 gap-1.5">
+        <div className="sm:col-span-2 lg:col-span-2 grid grid-cols-2 gap-1.5">
           <div>
             <label className="block text-[11px] font-semibold text-slate-600 mb-1 text-center flex items-center justify-center gap-0.5">
               <Sun className="w-3 h-3 text-amber-500" />

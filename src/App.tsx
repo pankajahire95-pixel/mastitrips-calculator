@@ -337,21 +337,21 @@ export const App: React.FC = () => {
       />
 
       {/* 2. Main Workstation Area */}
-      <main className="flex-1 max-w-[1600px] w-full mx-auto px-2.5 sm:px-6 py-2.5 sm:py-4 pb-24 lg:pb-6 no-print">
+      <main className="flex-1 max-w-[1800px] w-full mx-auto px-3 sm:px-5 lg:px-6 py-3 sm:py-4 pb-24 lg:pb-6 no-print">
         
         {/* Smart Warnings Checklist */}
         <SmartWarningsBanner warnings={smartWarnings} />
 
-        {/* Tour & Pax Configuration Cards (Equal 50/50 Desktop Size) */}
+        {/* Tour & Pax Configuration Cards (7/5 Split on Desktop for Balanced Width) */}
         {!isTopPanelCollapsed ? (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-3 items-stretch">
-            <div className="w-full h-full flex flex-col">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-4 mb-3.5 items-stretch">
+            <div className="lg:col-span-7 w-full h-full flex flex-col">
               <PackageDetailsSection
                 packageDetails={packageData.packageDetails}
                 onChange={(details) => setPackageData({ ...packageData, packageDetails: details })}
               />
             </div>
-            <div className="w-full h-full flex flex-col">
+            <div className="lg:col-span-5 w-full h-full flex flex-col">
               <PaxDetailsSection
                 pax={packageData.pax}
                 onChange={(pax) => setPackageData({ ...packageData, pax })}
@@ -410,11 +410,11 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {/* 2-Column Responsive Desktop Grid */}
+        {/* 2-Column Responsive Desktop Grid (75/25 on xl+ for generous table room) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start">
           
           {/* Left Column: Interactive Costing Services */}
-          <div className="lg:col-span-8 xl:col-span-8 space-y-3">
+          <div className="lg:col-span-8 xl:col-span-9 space-y-3.5">
             
             {/* Interactive Service Tab Bar (CRM Segmented Tabs) */}
             <div className="bg-white/95 rounded-xl border border-slate-200 p-1 shadow-xs flex items-center justify-between gap-1 overflow-x-auto sticky top-[49px] sm:top-[53px] z-30 backdrop-blur-md touch-pan-x no-scrollbar">
@@ -594,7 +594,7 @@ export const App: React.FC = () => {
           </div>
 
           {/* Right Column: Sticky Live Summary & Pricing Engine */}
-          <div className="lg:col-span-4 xl:col-span-4 sticky-sidebar lg:sticky lg:top-[54px] self-start">
+          <div className="lg:col-span-4 xl:col-span-3 sticky-sidebar lg:sticky lg:top-[58px] self-start">
             <LiveSummary
               calculation={calculation}
               pricingSettings={packageData.pricingSettings}
