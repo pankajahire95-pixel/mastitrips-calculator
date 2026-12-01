@@ -667,14 +667,34 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                 </div>
 
                 <div className="space-y-3 mt-3">
-                  {viewingHotel.roomCategories.map((cat) => (
+                  {viewingHotel.roomCategories.map((cat) => {
+                    const catRates = [...cat.rates]
+                      .filter((r) =>
+                        !activeTravelDate ||
+                        ((!r.validFrom || activeTravelDate >= r.validFrom) &&
+                          (!r.validTo || activeTravelDate <= r.validTo))
+                      )
+                      .sort((a, b) => a.doubleRate - b.doubleRate);
+
+                    return (
                     <div key={cat.id} className="border border-slate-200 rounded-xl overflow-hidden">
-                      <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 font-bold text-slate-800 text-xs">
-                        {cat.name}
+                      <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 font-bold text-slate-800 text-xs flex items-center justify-between">
+                        <span>{cat.name}</span>
+                        {activeTravelDate && (
+                          <span className="text-[10px] font-semibold text-emerald-700">
+                            {catRates.length} rate(s) for {activeTravelDate}
+                          </span>
+                        )}
                       </div>
+                      {catRates.length === 0 ? (
+                        <div className="p-3 text-center text-slate-400 text-[11px]">
+                          No rates valid on {activeTravelDate}
+                        </div>
+                      ) : (
+                        <>
                       {/* Mobile Card View (< md) */}
                       <div className="md:hidden divide-y divide-slate-100">
-                        {[...cat.rates].sort((a, b) => a.doubleRate - b.doubleRate).map((r) => {
+                        {catRates.map((r) => {
                           const isDateMatch =
                             Boolean(activeTravelDate) &&
                             (!r.validFrom || activeTravelDate >= r.validFrom) &&
@@ -717,7 +737,7 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100 tabular-nums">
-                            {[...cat.rates].sort((a, b) => a.doubleRate - b.doubleRate).map((r) => {
+                            {catRates.map((r) => {
                               const isDateMatch =
                                 Boolean(activeTravelDate) &&
                                 (!r.validFrom || activeTravelDate >= r.validFrom) &&
@@ -746,8 +766,11 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                           </tbody>
                         </table>
                       </div>
+                        </>
+                      )}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -1268,7 +1291,7 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                                   (!r.validTo || activeTravelDate <= r.validTo)
                               )
                             : [];
-                          const relevantRates = dateRates.length > 0 ? dateRates : allRates;
+                          const relevantRates = activeTravelDate ? dateRates : allRates;
                           const minDouble = relevantRates.reduce((m, r) => Math.min(m, r.doubleRate), Infinity);
                           const minCP = relevantRates
                             .filter((r) => r.mealPlan === 'CP')
@@ -1314,7 +1337,11 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
 
                           <div className="text-right shrink-0 tabular-nums">
                             <div className={`text-[10px] uppercase font-bold ${dateRates.length > 0 ? 'text-emerald-700' : 'text-slate-400'}`}>
-                              {dateRates.length > 0 ? `Travel Date (${activeTravelDate})` : 'From'}
+                              {activeTravelDate
+                                ? dateRates.length > 0
+                                  ? `Travel Date (${activeTravelDate})`
+                                  : `No rate (${activeTravelDate})`
+                                : 'From'}
                             </div>
                             <div className="text-sm font-black text-blue-700 font-brand">
                               {minDouble < Infinity ? formatINR(minDouble) : '—'}

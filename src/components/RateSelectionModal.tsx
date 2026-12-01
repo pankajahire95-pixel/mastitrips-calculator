@@ -32,6 +32,7 @@ export const RateSelectionModal: React.FC<RateSelectionModalProps> = ({
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
   const [selectedMealPlan, setSelectedMealPlan] = useState<MealPlanType | 'ALL'>('ALL');
   const [selectedRateId, setSelectedRateId] = useState<string>('');
+  const [showAllDates, setShowAllDates] = useState<boolean>(false);
 
   // Initialize selections when hotel changes
   useEffect(() => {
@@ -39,6 +40,7 @@ export const RateSelectionModal: React.FC<RateSelectionModalProps> = ({
     const firstCat = hotel.roomCategories[0];
     setSelectedCategoryId(firstCat.id);
     setSelectedMealPlan('ALL');
+    setShowAllDates(false);
 
     // Prefer a rate whose validity covers travelDate, otherwise first rate
     const matchingRate =
@@ -55,18 +57,27 @@ export const RateSelectionModal: React.FC<RateSelectionModalProps> = ({
     return hotel.roomCategories.find((c) => c.id === selectedCategoryId) || hotel.roomCategories[0];
   }, [hotel, selectedCategoryId]);
 
-  const availableMealPlans = useMemo(() => {
+  const dateFilteredCategoryRates: SeasonRateEntry[] = useMemo(() => {
     if (!activeCategory) return [];
+    if (!travelDate || showAllDates) return activeCategory.rates;
+    return activeCategory.rates.filter(
+      (r) => (!r.validFrom || travelDate >= r.validFrom) && (!r.validTo || travelDate <= r.validTo)
+    );
+  }, [activeCategory, travelDate, showAllDates]);
+
+  const availableMealPlans = useMemo(() => {
     const set = new Set<MealPlanType>();
-    activeCategory.rates.forEach((r) => set.add(r.mealPlan));
+    dateFilteredCategoryRates.forEach((r) => set.add(r.mealPlan));
     return Array.from(set);
-  }, [activeCategory]);
+  }, [dateFilteredCategoryRates]);
 
   const filteredRates: SeasonRateEntry[] = useMemo(() => {
-    if (!activeCategory) return [];
-    if (selectedMealPlan === 'ALL') return activeCategory.rates;
-    return activeCategory.rates.filter((r) => r.mealPlan === selectedMealPlan);
-  }, [activeCategory, selectedMealPlan]);
+    const base =
+      selectedMealPlan === 'ALL'
+        ? dateFilteredCategoryRates
+        : dateFilteredCategoryRates.filter((r) => r.mealPlan === selectedMealPlan);
+    return [...base].sort((a, b) => a.doubleRate - b.doubleRate);
+  }, [dateFilteredCategoryRates, selectedMealPlan]);
 
   // Keep selectedRateId valid when category/plan changes
   useEffect(() => {
@@ -198,12 +209,36 @@ export const RateSelectionModal: React.FC<RateSelectionModalProps> = ({
 
           {/* Step 3: Season & Applicable Rate */}
           <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-2">
-              3. Select Season &amp; Applicable Rate
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                3. {travelDate && !showAllDates ? `Applicable Rates for ${travelDate}` : 'Select Season & Applicable Rate'}
+              </label>
+              {travelDate && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllDates((v) => !v)}
+                  className="text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
+                >
+                  {showAllDates ? `Filter to ${travelDate}` : 'Show all dates'}
+                </button>
+              )}
+            </div>
             {filteredRates.length === 0 ? (
-              <div className="p-4 rounded-xl border border-dashed border-slate-300 text-center text-slate-500">
-                No rates configured for this room category / meal plan.
+              <div className="p-4 rounded-xl border border-dashed border-slate-300 text-center text-slate-500 space-y-2">
+                <div>
+                  {travelDate && !showAllDates
+                    ? `No rates match Travel Date (${travelDate}) for this room category / meal plan.`
+                    : 'No rates configured for this room category / meal plan.'}
+                </div>
+                {travelDate && !showAllDates && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllDates(true)}
+                    className="px-3 py-1 rounded-lg bg-blue-50 text-blue-700 font-bold border border-blue-200 cursor-pointer"
+                  >
+                    Show all dates
+                  </button>
+                )}
               </div>
             ) : (
               <div className="space-y-2">
