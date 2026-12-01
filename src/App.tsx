@@ -182,6 +182,24 @@ export const App: React.FC = () => {
     [masterHotels, showToast, syncWithCloud]
   );
 
+  const handleHardRefresh = useCallback(async () => {
+    showToast('Syncing cloud data & refreshing...');
+    try {
+      await syncWithCloud(cloudConfig, masterHotels);
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.update().catch(() => {})));
+      }
+    } catch {
+      // Proceed with reload even if offline
+    }
+    window.location.reload();
+  }, [cloudConfig, masterHotels, showToast, syncWithCloud]);
+
   // Master calculation results (memoized for instantaneous UI updates)
   const calculation = useMemo(() => calculateMasterPackageCost(packageData), [packageData]);
   const smartWarnings = useMemo(() => generateSmartWarnings(packageData), [packageData]);
@@ -312,6 +330,7 @@ export const App: React.FC = () => {
         onReset={handleResetPackage}
         onLoadDemo={handleLoadDemo}
         onPrint={handlePrint}
+        onHardRefresh={handleHardRefresh}
         saveStatus={saveStatus}
         savedCount={savedCount}
         masterHotelCount={masterHotels.filter((h) => h.isActive).length}

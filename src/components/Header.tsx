@@ -18,7 +18,8 @@ import {
   Download,
   Database,
   Menu,
-  X
+  X,
+  RefreshCw
 } from 'lucide-react';
 import { usePinSecurity } from './PinGate';
 
@@ -31,6 +32,7 @@ interface HeaderProps {
   onReset: () => void;
   onLoadDemo: () => void;
   onPrint: () => void;
+  onHardRefresh: () => void;
   saveStatus: 'saved' | 'saving' | 'unsaved';
   savedCount: number;
   masterHotelCount: number;
@@ -45,6 +47,7 @@ export const Header: React.FC<HeaderProps> = ({
   onReset,
   onLoadDemo,
   onPrint,
+  onHardRefresh,
   saveStatus,
   savedCount,
   masterHotelCount,
@@ -250,6 +253,15 @@ export const Header: React.FC<HeaderProps> = ({
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
 
+            <button
+              onClick={onHardRefresh}
+              className="flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-slate-200 bg-slate-900 hover:bg-slate-800 border border-slate-700/80 rounded-lg transition cursor-pointer active:scale-95"
+              title="Hard Refresh (Sync Firebase & Reload Latest App)"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-cyan-400" />
+              <span className="hidden xl:inline">Refresh</span>
+            </button>
+
             {/* Change PIN */}
             <button
               onClick={openChangePin}
@@ -366,6 +378,13 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset</span>
+            </button>
+            <button
+              onClick={() => { onHardRefresh(); setShowMobileMenu(false); }}
+              className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-cyan-300 font-semibold cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Hard Refresh</span>
             </button>
             <button
               onClick={() => { openChangePin(); setShowMobileMenu(false); }}
