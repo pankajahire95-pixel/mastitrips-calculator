@@ -195,6 +195,12 @@ export function toggleMasterHotelActive(hotels: MasterHotel[], id: string): Mast
   return next;
 }
 
+export function deleteMasterHotel(hotels: MasterHotel[], id: string): MasterHotel[] {
+  const next = hotels.filter((h) => h.id !== id);
+  saveMasterHotels(next);
+  return next;
+}
+
 export function getMasterDestinations(hotels: MasterHotel[], activeOnly = true): string[] {
   const seen = new Map<string, string>();
   for (const h of hotels) {
