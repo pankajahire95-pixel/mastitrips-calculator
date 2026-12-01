@@ -742,6 +742,7 @@ export const App: React.FC = () => {
         isOpen={isHotelMasterOpen}
         onClose={() => setIsHotelMasterOpen(false)}
         masterHotels={masterHotels}
+        travelDate={packageData.packageDetails.travelDate}
         onChangeMasterHotels={handleMasterHotelsChange}
         cloudConfig={cloudConfig}
         cloudStatus={cloudStatus}

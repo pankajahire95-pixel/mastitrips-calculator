@@ -43,12 +43,14 @@ import {
   RefreshCw,
   Eye,
   FileSpreadsheet,
+  Calendar,
 } from 'lucide-react';
 
 interface HotelMasterModalProps {
   isOpen: boolean;
   onClose: () => void;
   masterHotels: MasterHotel[];
+  travelDate?: string;
   onChangeMasterHotels: (hotels: MasterHotel[]) => void;
   cloudConfig: CloudSyncConfig;
   cloudStatus: CloudSyncStatus;
@@ -110,6 +112,7 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
   isOpen,
   onClose,
   masterHotels,
+  travelDate,
   onChangeMasterHotels,
   cloudConfig,
   cloudStatus,
@@ -122,6 +125,13 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
   const [filterDestination, setFilterDestination] = useState('ALL');
   const [filterStar, setFilterStar] = useState('ALL');
   const [filterStatus, setFilterStatus] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ACTIVE');
+  const [activeTravelDate, setActiveTravelDate] = useState<string>(travelDate || '');
+
+  React.useEffect(() => {
+    if (isOpen) {
+      setActiveTravelDate(travelDate || '');
+    }
+  }, [isOpen, travelDate]);
 
   const [editingHotel, setEditingHotel] = useState<MasterHotel | null>(null);
   const [viewingHotel, setViewingHotel] = useState<MasterHotel | null>(null);
@@ -658,19 +668,32 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100 tabular-nums">
-                            {cat.rates.map((r) => (
-                              <tr key={r.id} className="hover:bg-slate-50">
-                                <td className="py-2 px-3 font-semibold text-slate-900">{r.seasonName}</td>
-                                <td className="py-2 px-3 text-slate-600">{r.validFrom || 'Open'} to {r.validTo || 'Open'}</td>
-                                <td className="py-2 px-3">
-                                  <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-[10px]">
-                                    {r.mealPlan}
-                                  </span>
-                                </td>
-                                <td className="py-2 px-3 text-right font-bold text-slate-900">{formatINR(r.doubleRate)}</td>
-                                <td className="py-2 px-3 text-right font-semibold text-slate-700">{formatINR(r.extraBedRate)}</td>
-                              </tr>
-                            ))}
+                            {cat.rates.map((r) => {
+                              const isDateMatch =
+                                Boolean(activeTravelDate) &&
+                                (!r.validFrom || activeTravelDate >= r.validFrom) &&
+                                (!r.validTo || activeTravelDate <= r.validTo);
+                              return (
+                                <tr key={r.id} className={isDateMatch ? 'bg-emerald-50/70' : 'hover:bg-slate-50'}>
+                                  <td className="py-2 px-3 font-semibold text-slate-900">
+                                    <span>{r.seasonName}</span>
+                                    {isDateMatch && (
+                                      <span className="ml-2 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                                        Matches Date
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="py-2 px-3 text-slate-600">{r.validFrom || 'Open'} to {r.validTo || 'Open'}</td>
+                                  <td className="py-2 px-3">
+                                    <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-[10px]">
+                                      {r.mealPlan}
+                                    </span>
+                                  </td>
+                                  <td className="py-2 px-3 text-right font-bold text-slate-900">{formatINR(r.doubleRate)}</td>
+                                  <td className="py-2 px-3 text-right font-semibold text-slate-700">{formatINR(r.extraBedRate)}</td>
+                                </tr>
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>
@@ -1060,6 +1083,27 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                   <option value="INACTIVE">Inactive Only</option>
                   <option value="ALL">All Status</option>
                 </select>
+
+                <div className="flex items-center gap-1.5 bg-blue-50/70 border border-blue-200 rounded-lg px-2.5 py-1">
+                  <Calendar className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                  <span className="text-[11px] font-bold text-blue-900 whitespace-nowrap">Travel Date:</span>
+                  <input
+                    type="date"
+                    value={activeTravelDate}
+                    onChange={(e) => setActiveTravelDate(e.target.value)}
+                    className="bg-transparent text-xs font-bold text-slate-900 focus:outline-none"
+                  />
+                  {activeTravelDate && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTravelDate('')}
+                      title="Show all dates"
+                      className="text-[10px] font-bold text-slate-500 hover:text-rose-600 cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Hotels Grid Grouped by Main City */}
@@ -1085,11 +1129,23 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         {cityHotels.map((hotel) => {
-                          const rateCount = hotel.roomCategories.reduce((acc, c) => acc + c.rates.length, 0);
-                          const minDouble = hotel.roomCategories.reduce((min, c) => {
-                            const catMin = c.rates.reduce((m, r) => Math.min(m, r.doubleRate), Infinity);
-                            return Math.min(min, catMin);
-                          }, Infinity);
+                          const allRates = hotel.roomCategories.flatMap((c) => c.rates);
+                          const rateCount = allRates.length;
+                          const dateRates = activeTravelDate
+                            ? allRates.filter(
+                                (r) =>
+                                  (!r.validFrom || activeTravelDate >= r.validFrom) &&
+                                  (!r.validTo || activeTravelDate <= r.validTo)
+                              )
+                            : [];
+                          const relevantRates = dateRates.length > 0 ? dateRates : allRates;
+                          const minDouble = relevantRates.reduce((m, r) => Math.min(m, r.doubleRate), Infinity);
+                          const minCP = relevantRates
+                            .filter((r) => r.mealPlan === 'CP')
+                            .reduce((m, r) => Math.min(m, r.doubleRate), Infinity);
+                          const minMAP = relevantRates
+                            .filter((r) => r.mealPlan === 'MAP')
+                            .reduce((m, r) => Math.min(m, r.doubleRate), Infinity);
 
                           return (
                             <div
@@ -1127,10 +1183,19 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                           </div>
 
                           <div className="text-right shrink-0 tabular-nums">
-                            <div className="text-[10px] uppercase font-semibold text-slate-400">From</div>
+                            <div className={`text-[10px] uppercase font-bold ${dateRates.length > 0 ? 'text-emerald-700' : 'text-slate-400'}`}>
+                              {dateRates.length > 0 ? `Travel Date (${activeTravelDate})` : 'From'}
+                            </div>
                             <div className="text-sm font-black text-blue-700 font-brand">
                               {minDouble < Infinity ? formatINR(minDouble) : '—'}
                             </div>
+                            {(minCP < Infinity || minMAP < Infinity) && (
+                              <div className="text-[10px] font-semibold text-slate-500">
+                                {minCP < Infinity ? `CP ${formatINR(minCP)}` : ''}
+                                {minCP < Infinity && minMAP < Infinity ? ' • ' : ''}
+                                {minMAP < Infinity ? `MAP ${formatINR(minMAP)}` : ''}
+                              </div>
+                            )}
                           </div>
                         </div>
 
