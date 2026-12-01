@@ -478,23 +478,16 @@ function escapeXml(val: string | number | boolean | undefined): string {
     .replace(/'/g, '&apos;');
 }
 
-const EXCEL_COL_WIDTHS = [95, 175, 85, 115, 145, 105, 55, 130, 145, 85, 85, 70, 95, 95, 160];
+const EXCEL_COL_WIDTHS = [100, 185, 75, 145, 195, 70, 95, 95];
 const EXCEL_HEADERS = [
   'Destination',
   'Hotel Name',
-  'Star Category',
-  'Location',
-  'Supplier Name',
-  'Supplier Contact',
-  'Active',
+  'Star',
   'Room Category',
   'Season',
-  'Valid From',
-  'Valid To',
   'Meal Plan',
   'Double Rate',
-  'Extra Bed Rate',
-  'Notes',
+  'Extra Bed',
 ];
 
 export function exportMasterHotelsExcel(hotels: MasterHotel[], isTemplate = false): string {
@@ -514,8 +507,8 @@ export function exportMasterHotelsExcel(hotels: MasterHotel[], isTemplate = fals
   if (isTemplate) {
     rowsToRender.push(
       { kind: 'group', city: 'Shimla', hotelCount: 1 },
-      { kind: 'data', cols: ['Shimla', 'Sample Heritage Hotel', '4 Star', 'Mall Road', 'Around Chandigarh Hospitality', '+91 98000 00000', 'Yes', 'Deluxe Room', 'Off-Season (01 Jul 26 - 31 Mar 27)', '2026-07-01', '2027-03-31', 'CP', 3200, 900, 'Sample row - edit or replace'] },
-      { kind: 'data', cols: ['Shimla', 'Sample Heritage Hotel', '4 Star', 'Mall Road', 'Around Chandigarh Hospitality', '+91 98000 00000', 'Yes', 'Deluxe Room', 'Peak Summer (15 Apr 26 - 30 Jun 26)', '2026-04-15', '2026-06-30', 'MAP', 4800, 1200, 'Sample row - edit or replace'] }
+      { kind: 'data', cols: ['Shimla', 'Sample Heritage Hotel', '4 Star', 'Deluxe Room', 'Off-Season (01 Jul 26 - 31 Mar 27)', 'CP', 3200, 900] },
+      { kind: 'data', cols: ['Shimla', 'Sample Heritage Hotel', '4 Star', 'Deluxe Room', 'Peak Summer (15 Apr 26 - 30 Jun 26)', 'MAP', 4800, 1200] }
     );
   } else {
     const byCity = new Map<string, MasterHotel[]>();
@@ -532,10 +525,7 @@ export function exportMasterHotelsExcel(hotels: MasterHotel[], isTemplate = fals
         if (h.roomCategories.length === 0) {
           rowsToRender.push({
             kind: 'data',
-            cols: [
-              h.destination, h.hotelName, h.starCategory, h.location, h.supplierName,
-              h.supplierContact || '', h.isActive ? 'Yes' : 'No', '', '', '', '', 'CP', 0, 0, h.notes || '',
-            ],
+            cols: [h.destination, h.hotelName, h.starCategory, 'Deluxe Room', 'Standard', 'CP', 0, 0],
           });
           continue;
         }
@@ -547,18 +537,11 @@ export function exportMasterHotelsExcel(hotels: MasterHotel[], isTemplate = fals
                 h.destination,
                 h.hotelName,
                 h.starCategory,
-                h.location,
-                h.supplierName,
-                h.supplierContact || '',
-                h.isActive ? 'Yes' : 'No',
                 cat.name,
                 r.seasonName,
-                r.validFrom,
-                r.validTo,
                 r.mealPlan,
                 r.doubleRate,
                 r.extraBedRate,
-                h.notes || '',
               ],
             });
           }
@@ -576,17 +559,17 @@ export function exportMasterHotelsExcel(hotels: MasterHotel[], isTemplate = fals
   const bodyRowsXml = rowsToRender
     .map((item) => {
       if (item.kind === 'group') {
-        return `<Row ss:Height="22"><Cell ss:MergeAcross="14" ss:StyleID="CityGroup"><Data ss:Type="String">${escapeXml(
+        return `<Row ss:Height="22"><Cell ss:MergeAcross="7" ss:StyleID="CityGroup"><Data ss:Type="String">${escapeXml(
           `CITY: ${item.city.toUpperCase()} (${item.hotelCount} ${item.hotelCount === 1 ? 'Hotel' : 'Hotels'})`
         )}</Data></Cell></Row>`;
       }
       const alt = dataIdx++ % 2 === 1;
       const cells = item.cols
         .map((val, colIdx) => {
-          if (colIdx === 12 || colIdx === 13) {
+          if (colIdx === 6 || colIdx === 7) {
             return `<Cell ss:StyleID="${alt ? 'CurrencyAlt' : 'Currency'}"><Data ss:Type="Number">${Number(val) || 0}</Data></Cell>`;
           }
-          const centered = colIdx === 2 || colIdx === 6 || colIdx === 9 || colIdx === 10 || colIdx === 11;
+          const centered = colIdx === 2 || colIdx === 5;
           const style = centered ? (alt ? 'CenterAlt' : 'Center') : (alt ? 'CellAlt' : 'Cell');
           return `<Cell ss:StyleID="${style}"><Data ss:Type="String">${escapeXml(val)}</Data></Cell>`;
         })
@@ -597,16 +580,14 @@ export function exportMasterHotelsExcel(hotels: MasterHotel[], isTemplate = fals
 
   const guideRows = [
     ['Column', 'Accepted Values / Format', 'Example'],
-    ['Destination *', 'City / Hill station name (Required)', 'Manali'],
+    ['Destination *', 'Main City name (Required)', 'Manali'],
     ['Hotel Name *', 'Property name (Required)', 'Eco Eden Resort 4*'],
-    ['Star Category', '2 Star | 3 Star | 4 Star | 5 Star | Heritage | Boutique | Resort | Homestay', '4 Star'],
-    ['Active', 'Yes or No (defaults to Yes)', 'Yes'],
+    ['Star', '2 Star | 3 Star | 4 Star | 5 Star | Heritage | Boutique | Resort | Homestay', '4 Star'],
     ['Room Category', 'Room type name', 'Deluxe Room'],
-    ['Season', 'Season or deal name', 'Off-Season (01 Jul 26 - 31 Mar 27)'],
-    ['Valid From / To', 'YYYY-MM-DD format (or leave blank)', '2026-07-01'],
+    ['Season', 'Off-Season (01 Jul 26 - 31 Mar 27) | Peak Summer (15 Apr 26 - 30 Jun 26) | Standard', 'Off-Season (01 Jul 26 - 31 Mar 27)'],
     ['Meal Plan', 'EP | CP | MAP | AP | Custom', 'CP'],
-    ['Double Rate', 'Numeric rate in INR (no commas/symbols)', '3500'],
-    ['Extra Bed Rate', 'Numeric rate in INR (no commas/symbols)', '1000'],
+    ['Double Rate', 'Numeric rate in INR', '3500'],
+    ['Extra Bed', 'Numeric rate in INR', '1000'],
   ]
     .map((r, i) => {
       const st = i === 0 ? 'Header' : i % 2 === 1 ? 'Cell' : 'CellAlt';
@@ -637,8 +618,8 @@ export function exportMasterHotelsExcel(hotels: MasterHotel[], isTemplate = fals
  <Worksheet ss:Name="Hotel Master Rates">
   <Table>
    ${colsXml}
-   <Row ss:Height="28"><Cell ss:MergeAcross="14" ss:StyleID="Title"><Data ss:Type="String">MastiTrips CRM — Hotel Master Rate Sheet (${isTemplate ? 'Standard Import Template' : `${hotels.length} Properties`})</Data></Cell></Row>
-   <Row ss:Height="20"><Cell ss:MergeAcross="14" ss:StyleID="Subtitle"><Data ss:Type="String">Edit rates below and import directly back into MastiTrips Hotel Master. Do not rename the column headers in Row 3.</Data></Cell></Row>
+   <Row ss:Height="28"><Cell ss:MergeAcross="7" ss:StyleID="Title"><Data ss:Type="String">MastiTrips CRM — Hotel Master Rate Sheet (${isTemplate ? 'Simple Import Template' : `${hotels.length} Properties`})</Data></Cell></Row>
+   <Row ss:Height="20"><Cell ss:MergeAcross="7" ss:StyleID="Subtitle"><Data ss:Type="String">Simple 8-column format grouped by Main City. Edit rates and import directly back into MastiTrips.</Data></Cell></Row>
    <Row ss:Height="24">${headerCellsXml}</Row>
    ${bodyRowsXml}
   </Table>
@@ -676,6 +657,7 @@ export function importMasterHotelsFromFile(
   const xmlRows = Array.from(targetSheet.getElementsByTagName('Row'));
   const csvLines: string[] = [];
   let foundHeader = false;
+  let isSimpleFormat = false;
 
   for (const rowEl of xmlRows) {
     const cells = Array.from(rowEl.getElementsByTagName('Cell'));
@@ -699,14 +681,28 @@ export function importMasterHotelsFromFile(
     if (!foundHeader) {
       if ((vals[0] || '').toLowerCase() === 'destination') {
         foundHeader = true;
-        csvLines.push(vals.map(escapeCsvField).join(','));
+        isSimpleFormat = vals.length <= 9 && (vals[3] || '').toLowerCase().includes('room');
+        if (isSimpleFormat) {
+          csvLines.push('Destination,Hotel Name,Star Category,Location,Supplier Name,Supplier Contact,Active,Room Category,Season,Valid From,Valid To,Meal Plan,Double Rate,Extra Bed Rate,Notes');
+        } else {
+          csvLines.push(vals.map(escapeCsvField).join(','));
+        }
       }
       continue;
     }
 
     if (vals.some(Boolean)) {
       if (vals[0].startsWith('CITY:')) continue;
-      csvLines.push(vals.map(escapeCsvField).join(','));
+      if (isSimpleFormat) {
+        const [dest = '', hotel = '', star = '3 Star', room = 'Deluxe Room', season = 'Standard', plan = 'CP', dbl = '0', ex = '0'] = vals;
+        const sLow = season.toLowerCase();
+        const validFrom = sLow.includes('15 apr') ? '2026-04-15' : sLow.includes('01 oct') ? '2026-10-01' : sLow.includes('01 jul') ? '2026-07-01' : '';
+        const validTo = sLow.includes('30 jun') ? '2026-06-30' : sLow.includes('31 mar') ? '2027-03-31' : '';
+        const expanded = [dest, hotel, star, dest, '', '', 'Yes', room, season, validFrom, validTo, plan, dbl, ex, ''];
+        csvLines.push(expanded.map(escapeCsvField).join(','));
+      } else {
+        csvLines.push(vals.map(escapeCsvField).join(','));
+      }
     }
   }
 
