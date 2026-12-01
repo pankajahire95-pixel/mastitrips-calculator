@@ -490,45 +490,59 @@ const EXCEL_HEADERS = [
   'Extra Bed',
 ];
 
-export function exportMasterHotelsExcel(hotels: MasterHotel[], isTemplate = false): string {
-  // Group & sort hotels by Main City (Destination) -> Hotel Name
-  const sortedHotels = [...hotels].sort((a, b) => {
-    const destCmp = a.destination.trim().localeCompare(b.destination.trim());
-    if (destCmp !== 0) return destCmp;
-    return a.hotelName.trim().localeCompare(b.hotelName.trim());
-  });
+function isSeasonOrPeakRate(seasonName: string, validFrom: string): boolean {
+  const s = seasonName.toLowerCase();
+  if (s.includes('off-season') || s.includes('off season')) return false;
+  if (
+    s.includes('peak') ||
+    s.includes('summer') ||
+    s.includes('season') ||
+    s.includes('diwali') ||
+    s.includes('new year') ||
+    s.includes('weekend')
+  ) {
+    return true;
+  }
+  return validFrom.startsWith('2026-04') || validFrom.startsWith('2026-10');
+}
 
+function buildCityGroupedWorksheetXml(
+  sheetName: string,
+  subtitle: string,
+  hotels: MasterHotel[],
+  filterFn: (seasonName: string, validFrom: string) => boolean,
+  isTemplate: boolean,
+  templateRows?: Array<Array<string | number>>
+): string {
   type ExcelRowItem =
     | { kind: 'group'; city: string; hotelCount: number }
     | { kind: 'data'; cols: Array<string | number> };
 
   const rowsToRender: ExcelRowItem[] = [];
+  let propCount = 0;
 
-  if (isTemplate) {
-    rowsToRender.push(
-      { kind: 'group', city: 'Shimla', hotelCount: 1 },
-      { kind: 'data', cols: ['Shimla', 'Sample Heritage Hotel', '4 Star', 'Deluxe Room', 'Off-Season (01 Jul 26 - 31 Mar 27)', 'CP', 3200, 900] },
-      { kind: 'data', cols: ['Shimla', 'Sample Heritage Hotel', '4 Star', 'Deluxe Room', 'Peak Summer (15 Apr 26 - 30 Jun 26)', 'MAP', 4800, 1200] }
-    );
+  if (isTemplate && templateRows) {
+    rowsToRender.push({ kind: 'group', city: 'Shimla', hotelCount: 1 });
+    templateRows.forEach((cols) => rowsToRender.push({ kind: 'data', cols }));
+    propCount = 1;
   } else {
     const byCity = new Map<string, MasterHotel[]>();
-    for (const h of sortedHotels) {
+    for (const h of hotels) {
+      const matchingCats = h.roomCategories
+        .map((c) => ({ ...c, rates: c.rates.filter((r) => filterFn(r.seasonName, r.validFrom)) }))
+        .filter((c) => c.rates.length > 0);
+      if (matchingCats.length === 0) continue;
+
+      propCount++;
       const city = h.destination.trim() || 'Other';
       const list = byCity.get(city) || [];
-      list.push(h);
+      list.push({ ...h, roomCategories: matchingCats });
       byCity.set(city, list);
     }
 
     for (const [city, cityHotels] of byCity.entries()) {
       rowsToRender.push({ kind: 'group', city, hotelCount: cityHotels.length });
       for (const h of cityHotels) {
-        if (h.roomCategories.length === 0) {
-          rowsToRender.push({
-            kind: 'data',
-            cols: [h.destination, h.hotelName, h.starCategory, 'Deluxe Room', 'Standard', 'CP', 0, 0],
-          });
-          continue;
-        }
         for (const cat of h.roomCategories) {
           for (const r of cat.rates) {
             rowsToRender.push({
@@ -578,6 +592,49 @@ export function exportMasterHotelsExcel(hotels: MasterHotel[], isTemplate = fals
     })
     .join('');
 
+  return `<Worksheet ss:Name="${escapeXml(sheetName)}">
+  <Table>
+   ${colsXml}
+   <Row ss:Height="28"><Cell ss:MergeAcross="7" ss:StyleID="Title"><Data ss:Type="String">MastiTrips CRM — ${escapeXml(sheetName)} (${propCount} Properties)</Data></Cell></Row>
+   <Row ss:Height="20"><Cell ss:MergeAcross="7" ss:StyleID="Subtitle"><Data ss:Type="String">${escapeXml(subtitle)}</Data></Cell></Row>
+   <Row ss:Height="24">${headerCellsXml}</Row>
+   ${bodyRowsXml}
+  </Table>
+  <WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">
+   <FreezePanes/>
+   <FrozenNoSplit/>
+   <SplitHorizontal>3</SplitHorizontal>
+   <TopRowBottomPane>3</TopRowBottomPane>
+  </WorksheetOptions>
+ </Worksheet>`;
+}
+
+export function exportMasterHotelsExcel(hotels: MasterHotel[], isTemplate = false): string {
+  // Group & sort hotels by Main City (Destination) -> Hotel Name
+  const sortedHotels = [...hotels].sort((a, b) => {
+    const destCmp = a.destination.trim().localeCompare(b.destination.trim());
+    if (destCmp !== 0) return destCmp;
+    return a.hotelName.trim().localeCompare(b.hotelName.trim());
+  });
+
+  const offSeasonSheet = buildCityGroupedWorksheetXml(
+    'Off-Season Rates',
+    'Off-Season & Standard rates grouped by Main City. Edit and re-import directly into MastiTrips.',
+    sortedHotels,
+    (s, vf) => !isSeasonOrPeakRate(s, vf),
+    isTemplate,
+    [['Shimla', 'Sample Heritage Hotel', '4 Star', 'Deluxe Room', 'Off-Season (01 Jul 26 - 31 Mar 27)', 'CP', 3200, 900]]
+  );
+
+  const seasonSheet = buildCityGroupedWorksheetXml(
+    'Season & Peak Rates',
+    'Peak Summer, Season, Diwali & New Year rates grouped by Main City. Edit and re-import directly into MastiTrips.',
+    sortedHotels,
+    (s, vf) => isSeasonOrPeakRate(s, vf),
+    isTemplate,
+    [['Shimla', 'Sample Heritage Hotel', '4 Star', 'Deluxe Room', 'Peak Summer (15 Apr 26 - 30 Jun 26)', 'MAP', 4800, 1200]]
+  );
+
   const guideRows = [
     ['Column', 'Accepted Values / Format', 'Example'],
     ['Destination *', 'Main City name (Required)', 'Manali'],
@@ -615,21 +672,8 @@ export function exportMasterHotelsExcel(hotels: MasterHotel[], isTemplate = fals
   <Style ss:ID="Currency"><Font ss:FontName="Calibri" ss:Size="10" ss:Bold="1" ss:Color="#1D4ED8"/><Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/><Alignment ss:Vertical="Center" ss:Horizontal="Right"/><NumberFormat ss:Format="&#8377;#,##0"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders></Style>
   <Style ss:ID="CurrencyAlt"><Font ss:FontName="Calibri" ss:Size="10" ss:Bold="1" ss:Color="#1D4ED8"/><Interior ss:Color="#F8FAFC" ss:Pattern="Solid"/><Alignment ss:Vertical="Center" ss:Horizontal="Right"/><NumberFormat ss:Format="&#8377;#,##0"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders></Style>
  </Styles>
- <Worksheet ss:Name="Hotel Master Rates">
-  <Table>
-   ${colsXml}
-   <Row ss:Height="28"><Cell ss:MergeAcross="7" ss:StyleID="Title"><Data ss:Type="String">MastiTrips CRM — Hotel Master Rate Sheet (${isTemplate ? 'Simple Import Template' : `${hotels.length} Properties`})</Data></Cell></Row>
-   <Row ss:Height="20"><Cell ss:MergeAcross="7" ss:StyleID="Subtitle"><Data ss:Type="String">Simple 8-column format grouped by Main City. Edit rates and import directly back into MastiTrips.</Data></Cell></Row>
-   <Row ss:Height="24">${headerCellsXml}</Row>
-   ${bodyRowsXml}
-  </Table>
-  <WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">
-   <FreezePanes/>
-   <FrozenNoSplit/>
-   <SplitHorizontal>3</SplitHorizontal>
-   <TopRowBottomPane>3</TopRowBottomPane>
-  </WorksheetOptions>
- </Worksheet>
+ ${offSeasonSheet}
+ ${seasonSheet}
  <Worksheet ss:Name="Import Guide">
   <Table>
    <Column ss:Width="130"/><Column ss:Width="340"/><Column ss:Width="200"/>
@@ -649,59 +693,59 @@ export function importMasterHotelsFromFile(
   }
 
   const doc = new DOMParser().parseFromString(content, 'application/xml');
-  const worksheets = Array.from(doc.getElementsByTagName('Worksheet'));
-  const targetSheet =
-    worksheets.find((ws) => ws.getAttribute('ss:Name') === 'Hotel Master Rates') || worksheets[0];
-  if (!targetSheet) return { hotels: existing, importedCount: 0 };
+  const worksheets = Array.from(doc.getElementsByTagName('Worksheet')).filter(
+    (ws) => (ws.getAttribute('ss:Name') || '').toLowerCase() !== 'import guide'
+  );
+  if (worksheets.length === 0) return { hotels: existing, importedCount: 0 };
 
-  const xmlRows = Array.from(targetSheet.getElementsByTagName('Row'));
-  const csvLines: string[] = [];
-  let foundHeader = false;
-  let isSimpleFormat = false;
+  const csvLines: string[] = [
+    'Destination,Hotel Name,Star Category,Location,Supplier Name,Supplier Contact,Active,Room Category,Season,Valid From,Valid To,Meal Plan,Double Rate,Extra Bed Rate,Notes',
+  ];
 
-  for (const rowEl of xmlRows) {
-    const cells = Array.from(rowEl.getElementsByTagName('Cell'));
-    const vals: string[] = [];
-    let colCursor = 0;
+  for (const sheet of worksheets) {
+    const xmlRows = Array.from(sheet.getElementsByTagName('Row'));
+    let foundHeader = false;
+    let isSimpleFormat = false;
 
-    for (const cell of cells) {
-      const idxAttr = cell.getAttribute('ss:Index');
-      if (idxAttr) {
-        const targetIdx = Math.max(0, Number(idxAttr) - 1);
-        while (colCursor < targetIdx) {
-          vals.push('');
-          colCursor++;
+    for (const rowEl of xmlRows) {
+      const cells = Array.from(rowEl.getElementsByTagName('Cell'));
+      const vals: string[] = [];
+      let colCursor = 0;
+
+      for (const cell of cells) {
+        const idxAttr = cell.getAttribute('ss:Index');
+        if (idxAttr) {
+          const targetIdx = Math.max(0, Number(idxAttr) - 1);
+          while (colCursor < targetIdx) {
+            vals.push('');
+            colCursor++;
+          }
         }
+        const dataEl = cell.getElementsByTagName('Data')[0];
+        vals.push((dataEl?.textContent || '').trim());
+        colCursor++;
       }
-      const dataEl = cell.getElementsByTagName('Data')[0];
-      vals.push((dataEl?.textContent || '').trim());
-      colCursor++;
-    }
 
-    if (!foundHeader) {
-      if ((vals[0] || '').toLowerCase() === 'destination') {
-        foundHeader = true;
-        isSimpleFormat = vals.length <= 9 && (vals[3] || '').toLowerCase().includes('room');
+      if (!foundHeader) {
+        if ((vals[0] || '').toLowerCase() === 'destination') {
+          foundHeader = true;
+          isSimpleFormat = vals.length <= 9 && (vals[3] || '').toLowerCase().includes('room');
+        }
+        continue;
+      }
+
+      if (vals.some(Boolean)) {
+        if (vals[0].startsWith('CITY:')) continue;
         if (isSimpleFormat) {
-          csvLines.push('Destination,Hotel Name,Star Category,Location,Supplier Name,Supplier Contact,Active,Room Category,Season,Valid From,Valid To,Meal Plan,Double Rate,Extra Bed Rate,Notes');
+          const [dest = '', hotel = '', star = '3 Star', room = 'Deluxe Room', season = 'Standard', plan = 'CP', dbl = '0', ex = '0'] = vals;
+          const sLow = season.toLowerCase();
+          const validFrom = sLow.includes('15 apr') ? '2026-04-15' : sLow.includes('01 oct') ? '2026-10-01' : sLow.includes('01 jul') ? '2026-07-01' : '';
+          const validTo = sLow.includes('30 jun') ? '2026-06-30' : sLow.includes('31 mar') ? '2027-03-31' : '';
+          const expanded = [dest, hotel, star, dest, '', '', 'Yes', room, season, validFrom, validTo, plan, dbl, ex, ''];
+          csvLines.push(expanded.map(escapeCsvField).join(','));
         } else {
           csvLines.push(vals.map(escapeCsvField).join(','));
         }
-      }
-      continue;
-    }
-
-    if (vals.some(Boolean)) {
-      if (vals[0].startsWith('CITY:')) continue;
-      if (isSimpleFormat) {
-        const [dest = '', hotel = '', star = '3 Star', room = 'Deluxe Room', season = 'Standard', plan = 'CP', dbl = '0', ex = '0'] = vals;
-        const sLow = season.toLowerCase();
-        const validFrom = sLow.includes('15 apr') ? '2026-04-15' : sLow.includes('01 oct') ? '2026-10-01' : sLow.includes('01 jul') ? '2026-07-01' : '';
-        const validTo = sLow.includes('30 jun') ? '2026-06-30' : sLow.includes('31 mar') ? '2027-03-31' : '';
-        const expanded = [dest, hotel, star, dest, '', '', 'Yes', room, season, validFrom, validTo, plan, dbl, ex, ''];
-        csvLines.push(expanded.map(escapeCsvField).join(','));
-      } else {
-        csvLines.push(vals.map(escapeCsvField).join(','));
       }
     }
   }
