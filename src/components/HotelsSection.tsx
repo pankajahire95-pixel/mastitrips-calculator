@@ -496,7 +496,12 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
               const destMasterHotels = findMasterHotelsByDestination(masterHotels, normalized.destination);
 
               return (
-                <div key={normalized.id} className="rounded-xl border border-slate-200 bg-slate-50/40 p-3 space-y-2.5">
+                <div
+                  key={normalized.id}
+                  className={`rounded-xl border border-slate-200 p-3 space-y-2.5 ${
+                    hotelIndex % 2 === 1 ? 'bg-blue-50/45' : 'bg-white'
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
                     <div className="flex items-center gap-2">
                       <span className="w-5 h-5 rounded-md bg-blue-600 text-white text-[11px] font-bold flex items-center justify-center">
@@ -698,7 +703,12 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
               const destMasterHotels = findMasterHotelsByDestination(masterHotels, normalized.destination);
 
               return (
-                <div key={normalized.id} className="p-3 hover:bg-blue-50/30 transition space-y-2">
+                <div
+                  key={normalized.id}
+                  className={`p-3 hover:bg-blue-50/60 transition space-y-2 ${
+                    hotelIndex % 2 === 1 ? 'bg-blue-50/40' : 'bg-white'
+                  }`}
+                >
                   {/* Line 1: Stay #, Destination, Nights, Master/Hotel Name, Subtotal & Actions */}
                   <div className="grid grid-cols-12 gap-2.5 items-end">
                     <div className="col-span-3 flex items-end gap-2">
