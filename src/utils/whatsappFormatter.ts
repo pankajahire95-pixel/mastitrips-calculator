@@ -7,7 +7,7 @@ import {
   calculateOtherServiceItemCost,
   calculateVehicleItemCost,
 } from '../engine/calculator';
-import { formatINR } from './formatters';
+import { formatINR, formatDateDDMMYYYY } from './formatters';
 
 export type WhatsAppQuoteMode = 'without_rates' | 'with_rates';
 
@@ -29,7 +29,7 @@ export function generateWhatsAppQuotation(
     lines.push(`📍 *Route:* ${packageDetails.destination}`);
   }
   if (packageDetails.travelDate) {
-    lines.push(`📅 *Travel Date:* ${packageDetails.travelDate}`);
+    lines.push(`📅 *Travel Date:* ${formatDateDDMMYYYY(packageDetails.travelDate)}`);
   }
   lines.push(`🌙 *Duration:* ${packageDetails.nights || 0} Nights / ${packageDetails.days || 1} Days`);
 

@@ -21,7 +21,7 @@ import {
   toggleMasterHotelActive,
   upsertMasterHotel,
 } from '../utils/hotelMasterStorage';
-import { formatINR, generateUniqueId, parsePositiveNumber } from '../utils/formatters';
+import { formatINR, generateUniqueId, parsePositiveNumber, formatDateDDMMYYYY } from '../utils/formatters';
 import {
   Building2,
   X,
@@ -672,13 +672,13 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                         <span>{cat.name}</span>
                         {activeTravelDate && (
                           <span className="text-[10px] font-semibold text-emerald-700">
-                            {catRates.length} rate(s) for {activeTravelDate}
+                            {catRates.length} rate(s) for {formatDateDDMMYYYY(activeTravelDate)}
                           </span>
                         )}
                       </div>
                       {catRates.length === 0 ? (
                         <div className="p-3 text-center text-slate-400 text-[11px]">
-                          No rates valid on {activeTravelDate}
+                          No rates valid on {formatDateDDMMYYYY(activeTravelDate)}
                         </div>
                       ) : (
                         <>
@@ -698,7 +698,7 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                                 </span>
                               </div>
                               <div className="flex items-center justify-between text-[11px] text-slate-500">
-                                <span>{r.validFrom || 'Open'} to {r.validTo || 'Open'}</span>
+                                <span>{r.validFrom ? formatDateDDMMYYYY(r.validFrom) : 'Open'} to {r.validTo ? formatDateDDMMYYYY(r.validTo) : 'Open'}</span>
                                 {isDateMatch && (
                                   <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
                                     Matches Date
@@ -742,7 +742,7 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                                       </span>
                                     )}
                                   </td>
-                                  <td className="py-2 px-3 text-slate-600">{r.validFrom || 'Open'} to {r.validTo || 'Open'}</td>
+                                  <td className="py-2 px-3 text-slate-600">{r.validFrom ? formatDateDDMMYYYY(r.validFrom) : 'Open'} to {r.validTo ? formatDateDDMMYYYY(r.validTo) : 'Open'}</td>
                                   <td className="py-2 px-3">
                                     <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-[10px]">
                                       {r.mealPlan}
@@ -801,10 +801,8 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                       {historyHotel.rateHistory.map((item) => (
                         <tr key={item.id} className="hover:bg-slate-50">
                           <td className="py-2 px-3 text-slate-600">
-                            {new Date(item.recordedAt).toLocaleString('en-IN', {
-                              day: '2-digit',
-                              month: 'short',
-                              year: 'numeric',
+                            {formatDateDDMMYYYY(item.recordedAt)}{' '}
+                            {new Date(item.recordedAt).toLocaleTimeString('en-IN', {
                               hour: '2-digit',
                               minute: '2-digit',
                             })}
@@ -1325,8 +1323,8 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                             <div className={`text-[10px] uppercase font-bold ${dateRates.length > 0 ? 'text-emerald-700' : 'text-slate-400'}`}>
                               {activeTravelDate
                                 ? dateRates.length > 0
-                                  ? `Travel Date (${activeTravelDate})`
-                                  : `No rate (${activeTravelDate})`
+                                  ? `Travel Date (${formatDateDDMMYYYY(activeTravelDate)})`
+                                  : `No rate (${formatDateDDMMYYYY(activeTravelDate)})`
                                 : 'From'}
                             </div>
                             <div className="text-sm font-black text-blue-700 font-brand">

@@ -40,3 +40,21 @@ export function parsePositiveNumber(value: string | number | undefined | null, f
   if (isNaN(num) || num < 0) return fallback;
   return num;
 }
+
+/**
+ * Format an ISO date (YYYY-MM-DD or full ISO timestamp) as DD/MM/YYYY.
+ */
+export function formatDateDDMMYYYY(dateStr?: string | null): string {
+  if (!dateStr) return '';
+  const trimmed = dateStr.trim();
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  }
+  const d = new Date(trimmed);
+  if (isNaN(d.getTime())) return trimmed;
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}

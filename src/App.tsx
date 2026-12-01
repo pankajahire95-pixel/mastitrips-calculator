@@ -14,7 +14,7 @@ import {
   saveCloudSyncConfig,
 } from './utils/hotelMasterCloud';
 import { getEmptyPackage, getRajasthanDemoPackage } from './demo/sampleData';
-import { formatINR, generateUniqueId, parsePositiveNumber } from './utils/formatters';
+import { formatINR, generateUniqueId, parsePositiveNumber, formatDateDDMMYYYY } from './utils/formatters';
 import { printIsolatedCostingSheet } from './utils/printManager';
 import { 
   Building2, 
@@ -374,7 +374,7 @@ export const App: React.FC = () => {
               {packageData.packageDetails.travelDate && (
                 <span className="inline-flex items-center gap-1 text-slate-600 font-medium bg-slate-100 px-2 py-0.5 rounded-md">
                   <Calendar className="w-3.5 h-3.5 text-indigo-600" />
-                  {packageData.packageDetails.travelDate}
+                  {formatDateDDMMYYYY(packageData.packageDetails.travelDate)}
                 </span>
               )}
               <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 font-bold border border-blue-200/80">

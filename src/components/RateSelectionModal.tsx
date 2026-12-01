@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { MasterHotel, MealPlanType, SeasonRateEntry } from '../types';
 import { filterRatesForTravelDate } from '../utils/hotelMasterStorage';
-import { formatINR } from '../utils/formatters';
+import { formatINR, formatDateDDMMYYYY } from '../utils/formatters';
 import { Building2, Calendar, Check, MapPin, Star, X } from 'lucide-react';
 
 export interface AppliedMasterRate {
@@ -208,7 +208,7 @@ export const RateSelectionModal: React.FC<RateSelectionModalProps> = ({
           <div>
             <div className="flex items-center justify-between gap-2 mb-2">
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                3. {travelDate && !showAllDates ? `Applicable Rates for ${travelDate}` : 'Select Season & Applicable Rate'}
+                3. {travelDate && !showAllDates ? `Applicable Rates for ${formatDateDDMMYYYY(travelDate)}` : 'Select Season & Applicable Rate'}
               </label>
               {travelDate && (
                 <button
@@ -216,7 +216,7 @@ export const RateSelectionModal: React.FC<RateSelectionModalProps> = ({
                   onClick={() => setShowAllDates((v) => !v)}
                   className="text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
                 >
-                  {showAllDates ? `Filter to ${travelDate}` : 'Show all dates'}
+                  {showAllDates ? `Filter to ${formatDateDDMMYYYY(travelDate)}` : 'Show all dates'}
                 </button>
               )}
             </div>
@@ -224,7 +224,7 @@ export const RateSelectionModal: React.FC<RateSelectionModalProps> = ({
               <div className="p-4 rounded-xl border border-dashed border-slate-300 text-center text-slate-500 space-y-2">
                 <div>
                   {travelDate && !showAllDates
-                    ? `No rates match Travel Date (${travelDate}) for this room category / meal plan.`
+                    ? `No rates match Travel Date (${formatDateDDMMYYYY(travelDate)}) for this room category / meal plan.`
                     : 'No rates configured for this room category / meal plan.'}
                 </div>
                 {travelDate && !showAllDates && (
@@ -272,7 +272,7 @@ export const RateSelectionModal: React.FC<RateSelectionModalProps> = ({
                         <div className="text-[11px] text-slate-500 flex items-center gap-1">
                           <Calendar className="w-3 h-3" />
                           <span>
-                            {rate.validFrom || 'Open'} to {rate.validTo || 'Open'}
+                            {rate.validFrom ? formatDateDDMMYYYY(rate.validFrom) : 'Open'} to {rate.validTo ? formatDateDDMMYYYY(rate.validTo) : 'Open'}
                           </span>
                         </div>
                       </div>

@@ -1,7 +1,7 @@
 import React from 'react';
 import { PackageData, MasterCalculationResult } from '../types';
 import { calculateHotelItemCost, calculateFlightTrainFareItemCost, calculateVehicleItemCost } from '../engine/calculator';
-import { formatINR, formatPercentage } from '../utils/formatters';
+import { formatINR, formatPercentage, formatDateDDMMYYYY } from '../utils/formatters';
 
 interface PrintCostingSheetProps {
   packageData: PackageData;
@@ -53,7 +53,7 @@ export const PrintCostingSheet: React.FC<PrintCostingSheetProps> = ({
 
         <div className="text-right text-xs space-y-0.5">
           <div><span className="text-slate-500 font-bold">Quote Ref:</span> <strong className="font-mono text-slate-900">{packageData.id.toUpperCase()}</strong></div>
-          <div><span className="text-slate-500 font-bold">Date:</span> <strong className="text-slate-800">{new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</strong></div>
+          <div><span className="text-slate-500 font-bold">Date:</span> <strong className="text-slate-800">{formatDateDDMMYYYY(new Date().toISOString())}</strong></div>
         </div>
       </div>
 
@@ -78,7 +78,7 @@ export const PrintCostingSheet: React.FC<PrintCostingSheetProps> = ({
             <div className="text-[10px] uppercase font-bold text-slate-500">Duration & Date</div>
             <div className="text-xs font-bold text-slate-800">
               {packageDetails.days} Days / {packageDetails.nights} Nights
-              {packageDetails.travelDate && <span className="block text-[11px] text-slate-600 font-normal">Travel: {packageDetails.travelDate}</span>}
+              {packageDetails.travelDate && <span className="block text-[11px] text-slate-600 font-normal">Travel: {formatDateDDMMYYYY(packageDetails.travelDate)}</span>}
             </div>
           </div>
         </div>
