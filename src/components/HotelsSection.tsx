@@ -689,63 +689,55 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
             })}
           </div>
 
-          {/* Desktop Table View (lg+) */}
-          <div className="hidden lg:block border border-slate-200 rounded-xl shadow-2xs overflow-x-auto bg-white">
-            <table className="w-full text-left text-xs border-collapse">
-            <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 whitespace-nowrap">
-              <tr>
-                <th className="py-2.5 px-2 text-center w-8">#</th>
-                <th className="py-2.5 px-2 w-28">Destination *</th>
-                <th className="py-2.5 px-1.5 text-center w-14">Nts</th>
-                <th className="py-2.5 px-2">Hotel Name / Master *</th>
-                <th className="py-2.5 px-2 w-36">Room Category</th>
-                <th className="py-2.5 px-1.5 text-center w-22">Plan</th>
-                <th className="py-2.5 px-2 w-24 text-right">Dbl Rate</th>
-                <th className="py-2.5 px-2 w-22 text-right">Ex. Bed</th>
-                <th className="py-2.5 px-2.5 w-24 text-right">Subtotal</th>
-                <th className="py-2.5 px-1.5 text-center w-16">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 bg-white">
-              {hotels.map((rawHotel, hotelIndex) => {
-                const { normalized, options, selectedOptionId } = ensureHotelWithOptions(rawHotel);
-                const calc = calculateHotelItemCost(normalized, roomAllocation);
-                const activeOption = options.find(o => o.id === selectedOptionId) || options[0];
-                const destMasterHotels = findMasterHotelsByDestination(masterHotels, normalized.destination);
+          {/* Desktop 2-Line View (lg+) */}
+          <div className="hidden lg:block border border-slate-200 rounded-xl shadow-2xs bg-white divide-y divide-slate-200">
+            {hotels.map((rawHotel, hotelIndex) => {
+              const { normalized, options, selectedOptionId } = ensureHotelWithOptions(rawHotel);
+              const calc = calculateHotelItemCost(normalized, roomAllocation);
+              const activeOption = options.find((o) => o.id === selectedOptionId) || options[0];
+              const destMasterHotels = findMasterHotelsByDestination(masterHotels, normalized.destination);
 
-                return (
-                  <tr key={normalized.id} className="hover:bg-blue-50/40 transition">
-                    {/* Index */}
-                    <td className="py-2 px-1 text-center font-bold text-slate-500 bg-slate-50/50">
-                      {hotelIndex + 1}
-                    </td>
+              return (
+                <div key={normalized.id} className="p-3 hover:bg-blue-50/30 transition space-y-2">
+                  {/* Line 1: Stay #, Destination, Nights, Master/Hotel Name, Subtotal & Actions */}
+                  <div className="grid grid-cols-12 gap-2.5 items-end">
+                    <div className="col-span-3 flex items-end gap-2">
+                      <span className="w-6 h-8 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0">
+                        {hotelIndex + 1}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-0.5">
+                          Destination *
+                        </label>
+                        <input
+                          type="text"
+                          list="master-destinations-list"
+                          placeholder="e.g. Udaipur"
+                          value={normalized.destination}
+                          onChange={(e) => updateDestinationFields(hotelIndex, { destination: e.target.value })}
+                          className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                        />
+                      </div>
+                    </div>
 
-                    {/* Destination City */}
-                    <td className="py-2 px-2">
-                      <input
-                        type="text"
-                        list="master-destinations-list"
-                        placeholder="e.g. Udaipur"
-                        value={normalized.destination}
-                        onChange={(e) => updateDestinationFields(hotelIndex, { destination: e.target.value })}
-                        className="w-full bg-white border border-slate-300 rounded-md px-2 py-1 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs"
-                      />
-                    </td>
-
-                    {/* Nights */}
-                    <td className="py-2 px-1 text-center">
+                    <div className="col-span-1">
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-0.5 text-center">
+                        Nights
+                      </label>
                       <input
                         type="number"
                         min="1"
                         value={normalized.nights || ''}
                         onChange={(e) => updateDestinationFields(hotelIndex, { nights: parsePositiveNumber(e.target.value, 1) })}
-                        className="w-10 text-center bg-white border border-slate-300 rounded-md py-1 text-xs font-black text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs"
+                        className="w-full text-center bg-white border border-slate-300 rounded-lg py-1.5 text-xs font-black text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                       />
-                    </td>
+                    </div>
 
-                    {/* Hotel Name + Master Auto-Select + Multi-Option Selector */}
-                    <td className="py-2 px-2">
-                      <div className="flex items-center gap-1">
+                    <div className="col-span-6">
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-0.5">
+                        Hotel Name / Master *
+                      </label>
+                      <div className="flex items-center gap-1.5">
                         {destMasterHotels.length > 0 && (
                           <select
                             value=""
@@ -760,7 +752,7 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
                               }
                             }}
                             title={`Pick from ${destMasterHotels.length} master hotel(s) in ${normalized.destination}`}
-                            className="bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-md px-1.5 py-1 text-[11px] font-bold text-indigo-800 cursor-pointer focus:outline-none focus:border-indigo-500 max-w-[92px] shrink-0"
+                            className="bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg px-2 py-1.5 text-xs font-bold text-indigo-800 cursor-pointer focus:outline-none focus:border-indigo-500 max-w-[140px] shrink-0"
                           >
                             <option value="">Master ({destMasterHotels.length})</option>
                             {destMasterHotels.map((mh) => (
@@ -780,118 +772,42 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
                               rateSource: 'manual',
                             })
                           }
-                          className="flex-1 min-w-[110px] bg-white border border-slate-300 rounded-md px-2 py-1 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs"
+                          className="flex-1 min-w-0 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                         />
-
                         {activeOption.masterHotelId && (
                           <button
                             type="button"
                             onClick={() => handleRefreshFromMaster(hotelIndex, activeOption)}
                             title="Refresh rate from Hotel Master Database"
-                            className="p-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-md shrink-0 transition cursor-pointer"
+                            className="p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg shrink-0 transition cursor-pointer"
                           >
                             <RefreshCw className="w-3.5 h-3.5" />
                           </button>
                         )}
-
                         <button
                           type="button"
                           onClick={() => handleSaveRowToMaster(hotelIndex, normalized, activeOption)}
                           title={activeOption.masterHotelId ? 'Update this rate in Hotel Master DB' : 'Save this hotel & rate to Hotel Master DB'}
-                          className="p-1 bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200 rounded-md shrink-0 transition cursor-pointer"
+                          className="p-1.5 bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200 rounded-lg shrink-0 transition cursor-pointer"
                         >
                           <BookmarkPlus className="w-3.5 h-3.5" />
                         </button>
-
-                        {/* Option switcher if multi-options exist */}
-                        {options.length > 1 && (
-                          <select
-                            value={selectedOptionId}
-                            onChange={(e) => selectHotelOptionForCalculation(hotelIndex, e.target.value)}
-                            className="bg-blue-50 border border-blue-300 rounded-md px-1.5 py-1 text-[11px] font-bold text-blue-900 cursor-pointer shadow-2xs max-w-[90px] shrink-0 truncate"
-                            title="Switch active hotel option"
-                          >
-                            {options.map((opt, i) => (
-                              <option key={opt.id} value={opt.id}>
-                                Opt {i + 1} (₹{opt.doubleRate})
-                              </option>
-                            ))}
-                          </select>
-                        )}
-
-                        {/* Add Option button */}
-                        <button
-                          type="button"
-                          onClick={() => addHotelOption(hotelIndex)}
-                          className="px-1.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md text-[11px] font-bold border border-slate-300 shrink-0 transition cursor-pointer shadow-2xs"
-                          title="Add alternative hotel option"
-                        >
-                          +Opt
-                        </button>
                       </div>
-                    </td>
+                    </div>
 
-                    {/* Room Category */}
-                    <td className="py-2 px-2">
-                      <input
-                        type="text"
-                        placeholder="Deluxe Room"
-                        value={activeOption.roomCategory}
-                        onChange={(e) => updateHotelOption(hotelIndex, activeOption.id, { roomCategory: e.target.value })}
-                        className="w-full bg-white border border-slate-300 rounded-md px-2 py-1 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs"
-                      />
-                    </td>
-
-                    {/* Meal Plan */}
-                    <td className="py-2 px-1 text-center">
-                      <select
-                        value={activeOption.mealPlan}
-                        onChange={(e) => updateHotelOption(hotelIndex, activeOption.id, { mealPlan: e.target.value as MealPlanType })}
-                        className="w-full min-w-[68px] bg-white border border-slate-300 rounded-md px-1 py-1 text-xs font-bold text-slate-800 text-center focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs"
-                      >
-                        <option value="EP">EP</option>
-                        <option value="CP">CP</option>
-                        <option value="MAP">MAP</option>
-                        <option value="AP">AP</option>
-                        <option value="Custom">Custom</option>
-                      </select>
-                    </td>
-
-                    {/* Double Rate */}
-                    <td className="py-2 px-1.5 text-right">
-                      <input
-                        type="number"
-                        min="0"
-                        value={activeOption.doubleRate ?? ''}
-                        onChange={(e) => updateHotelOption(hotelIndex, activeOption.id, { doubleRate: parsePositiveNumber(e.target.value, 0) })}
-                        className="w-full text-right bg-white border border-slate-300 rounded-md px-1.5 py-1 text-xs font-black text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs"
-                      />
-                    </td>
-
-                    {/* Extra Bed Rate */}
-                    <td className="py-2 px-1.5 text-right">
-                      <input
-                        type="number"
-                        min="0"
-                        value={activeOption.extraBedRate ?? ''}
-                        onChange={(e) => updateHotelOption(hotelIndex, activeOption.id, { extraBedRate: parsePositiveNumber(e.target.value, 0) })}
-                        className="w-full text-right bg-white border border-slate-300 rounded-md px-1.5 py-1 text-xs font-black text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs"
-                      />
-                    </td>
-
-                    {/* Subtotal */}
-                    <td className="py-2 px-2 text-right font-black text-blue-700 font-brand text-xs whitespace-nowrap">
-                      {formatINR(calc.totalCost)}
-                    </td>
-
-                    {/* Actions */}
-                    <td className="py-2 px-1 text-center">
-                      <div className="flex items-center justify-center gap-0.5">
+                    <div className="col-span-2 flex items-center justify-end gap-2 pb-0.5">
+                      <div className="text-right">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Subtotal</div>
+                        <div className="text-sm font-black text-blue-700 font-brand tabular-nums whitespace-nowrap">
+                          {formatINR(calc.totalCost)}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-0.5 pl-1 border-l border-slate-200">
                         <button
                           type="button"
                           onClick={() => duplicateHotel(hotelIndex)}
                           title="Duplicate stay"
-                          className="p-1 text-slate-400 hover:text-blue-600 rounded-md transition cursor-pointer"
+                          className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition cursor-pointer"
                         >
                           <Copy className="w-3.5 h-3.5" />
                         </button>
@@ -899,18 +815,101 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
                           type="button"
                           onClick={() => deleteHotel(hotelIndex)}
                           title="Delete stay"
-                          className="p-1 text-slate-400 hover:text-rose-600 rounded-md transition cursor-pointer"
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                    </div>
+                  </div>
+
+                  {/* Line 2: Room Category, Meal Plan, Double Rate, Extra Bed, Options */}
+                  <div className="grid grid-cols-12 gap-2.5 items-end pl-8">
+                    <div className="col-span-4">
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-0.5">
+                        Room Category
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Deluxe Room"
+                        value={activeOption.roomCategory}
+                        onChange={(e) => updateHotelOption(hotelIndex, activeOption.id, { roomCategory: e.target.value })}
+                        className="w-full bg-slate-50/70 focus:bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      />
+                    </div>
+
+                    <div className="col-span-2">
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-0.5">
+                        Plan
+                      </label>
+                      <select
+                        value={activeOption.mealPlan}
+                        onChange={(e) => updateHotelOption(hotelIndex, activeOption.id, { mealPlan: e.target.value as MealPlanType })}
+                        className="w-full bg-slate-50/70 focus:bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      >
+                        <option value="EP">EP</option>
+                        <option value="CP">CP</option>
+                        <option value="MAP">MAP</option>
+                        <option value="AP">AP</option>
+                        <option value="Custom">Custom</option>
+                      </select>
+                    </div>
+
+                    <div className="col-span-2">
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-0.5 text-right">
+                        Double Rate (₹)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={activeOption.doubleRate ?? ''}
+                        onChange={(e) => updateHotelOption(hotelIndex, activeOption.id, { doubleRate: parsePositiveNumber(e.target.value, 0) })}
+                        className="w-full text-right bg-slate-50/70 focus:bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-black text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      />
+                    </div>
+
+                    <div className="col-span-2">
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-0.5 text-right">
+                        Extra Bed (₹)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={activeOption.extraBedRate ?? ''}
+                        onChange={(e) => updateHotelOption(hotelIndex, activeOption.id, { extraBedRate: parsePositiveNumber(e.target.value, 0) })}
+                        className="w-full text-right bg-slate-50/70 focus:bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-black text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      />
+                    </div>
+
+                    <div className="col-span-2 flex items-center justify-end gap-1.5">
+                      {options.length > 1 && (
+                        <select
+                          value={selectedOptionId}
+                          onChange={(e) => selectHotelOptionForCalculation(hotelIndex, e.target.value)}
+                          className="flex-1 min-w-0 bg-blue-50 border border-blue-300 rounded-lg px-2 py-1.5 text-[11px] font-bold text-blue-900 cursor-pointer truncate"
+                          title="Switch active hotel option"
+                        >
+                          {options.map((opt, i) => (
+                            <option key={opt.id} value={opt.id}>
+                              Opt {i + 1} (₹{opt.doubleRate})
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => addHotelOption(hotelIndex)}
+                        className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold border border-slate-300 shrink-0 transition cursor-pointer"
+                        title="Add alternative hotel option"
+                      >
+                        +Opt
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
       </div>
       )}
 
