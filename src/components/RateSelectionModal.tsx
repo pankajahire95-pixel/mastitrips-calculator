@@ -31,7 +31,7 @@ export const RateSelectionModal: React.FC<RateSelectionModalProps> = ({
   onApply,
 }) => {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
-  const [selectedMealPlan, setSelectedMealPlan] = useState<MealPlanType | 'ALL'>('ALL');
+  const [selectedMealPlan, setSelectedMealPlan] = useState<MealPlanType | 'ALL'>('MAP');
   const [selectedRateId, setSelectedRateId] = useState<string>('');
   const [showAllDates, setShowAllDates] = useState<boolean>(false);
 
@@ -40,11 +40,14 @@ export const RateSelectionModal: React.FC<RateSelectionModalProps> = ({
     if (!hotel || hotel.roomCategories.length === 0) return;
     const firstCat = hotel.roomCategories[0];
     setSelectedCategoryId(firstCat.id);
-    setSelectedMealPlan('ALL');
     setShowAllDates(false);
 
     const matchingList = travelDate ? filterRatesForTravelDate(firstCat.rates, travelDate) : firstCat.rates;
-    const matchingRate = matchingList[0] || firstCat.rates[0];
+    const hasMap = matchingList.some((r) => r.mealPlan === 'MAP');
+    setSelectedMealPlan(hasMap ? 'MAP' : 'ALL');
+
+    const mapRate = matchingList.find((r) => r.mealPlan === 'MAP');
+    const matchingRate = mapRate || matchingList[0] || firstCat.rates[0];
     setSelectedRateId(matchingRate?.id || '');
   }, [hotel, travelDate]);
 
