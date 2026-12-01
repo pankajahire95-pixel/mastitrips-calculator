@@ -160,10 +160,26 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
   }, [masterHotels, searchQuery, filterDestination, filterStar, filterStatus]);
 
   const groupedByCity = useMemo(() => {
+    const getEffectiveMinRate = (h: MasterHotel): number => {
+      const allRates = h.roomCategories.flatMap((c) => c.rates);
+      const dateRates = activeTravelDate
+        ? allRates.filter(
+            (r) =>
+              (!r.validFrom || activeTravelDate >= r.validFrom) &&
+              (!r.validTo || activeTravelDate <= r.validTo)
+          )
+        : [];
+      const relevant = dateRates.length > 0 ? dateRates : allRates;
+      return relevant.reduce((m, r) => Math.min(m, r.doubleRate), Infinity);
+    };
+
     const map = new Map<string, MasterHotel[]>();
     const sorted = [...filteredHotels].sort((a, b) => {
       const d = a.destination.trim().localeCompare(b.destination.trim());
-      return d !== 0 ? d : a.hotelName.trim().localeCompare(b.hotelName.trim());
+      if (d !== 0) return d;
+      const rDiff = getEffectiveMinRate(a) - getEffectiveMinRate(b);
+      if (rDiff !== 0) return rDiff;
+      return a.hotelName.trim().localeCompare(b.hotelName.trim());
     });
     for (const h of sorted) {
       const city = h.destination.trim() || 'Other';
@@ -172,7 +188,7 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
       map.set(city, list);
     }
     return Array.from(map.entries());
-  }, [filteredHotels]);
+  }, [filteredHotels, activeTravelDate]);
 
   if (!isOpen) return null;
 
@@ -658,7 +674,7 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                       </div>
                       {/* Mobile Card View (< md) */}
                       <div className="md:hidden divide-y divide-slate-100">
-                        {cat.rates.map((r) => {
+                        {[...cat.rates].sort((a, b) => a.doubleRate - b.doubleRate).map((r) => {
                           const isDateMatch =
                             Boolean(activeTravelDate) &&
                             (!r.validFrom || activeTravelDate >= r.validFrom) &&
@@ -701,7 +717,7 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100 tabular-nums">
-                            {cat.rates.map((r) => {
+                            {[...cat.rates].sort((a, b) => a.doubleRate - b.doubleRate).map((r) => {
                               const isDateMatch =
                                 Boolean(activeTravelDate) &&
                                 (!r.validFrom || activeTravelDate >= r.validFrom) &&
