@@ -397,6 +397,8 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
       roomCategory: activeOpt.roomCategory,
       mealPlan: activeOpt.mealPlan,
       doubleRate: activeOpt.doubleRate,
+      tripleRate: activeOpt.tripleRate,
+      quadRate: activeOpt.quadRate,
       extraBedRate: activeOpt.extraBedRate,
       supplier: activeOpt.supplier,
       notes: activeOpt.notes,
@@ -445,6 +447,8 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
       roomCategory: applied.roomCategory,
       mealPlan: applied.mealPlan,
       doubleRate: applied.doubleRate,
+      tripleRate: applied.tripleRate,
+      quadRate: applied.quadRate,
       extraBedRate: applied.extraBedRate,
       supplier: applied.supplier,
       masterHotelId: applied.masterHotelId,
@@ -473,6 +477,8 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
     if (rate) {
       updateHotelOption(hotelIndex, option.id, {
         doubleRate: rate.doubleRate,
+        tripleRate: rate.tripleRate,
+        quadRate: rate.quadRate,
         extraBedRate: rate.extraBedRate,
         supplier: mh.supplierName,
         rateSource: 'master',
@@ -545,6 +551,8 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
       updateHotelOption(hotelIndex, option.id, {
         mealPlan: newPlan,
         doubleRate: matchedRate.doubleRate,
+        tripleRate: matchedRate.tripleRate,
+        quadRate: matchedRate.quadRate,
         extraBedRate: matchedRate.extraBedRate,
         masterHotelId: mh.id,
         masterSeasonName: matchedRate.seasonName,

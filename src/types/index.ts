@@ -66,6 +66,8 @@ export interface HotelOption {
   roomCategory: string;
   mealPlan: MealPlanType;
   doubleRate: number;
+  tripleRate?: number;
+  quadRate?: number;
   extraBedRate: number;
   supplier?: string;
   notes?: string;
@@ -91,6 +93,8 @@ export interface SeasonRateEntry {
   validTo: string;
   mealPlan: MealPlanType;
   doubleRate: number;
+  tripleRate?: number;
+  quadRate?: number;
   extraBedRate: number;
 }
 
@@ -135,6 +139,8 @@ export interface HotelItem {
   mealPlan: MealPlanType;
   nights: number;
   doubleRate: number;
+  tripleRate?: number;
+  quadRate?: number;
   extraBedRate: number;
   supplier?: string;
   notes?: string;

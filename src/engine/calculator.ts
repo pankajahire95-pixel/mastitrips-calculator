@@ -29,14 +29,16 @@ export function calculateHotelItemCost(hotel: HotelItem, allocation: RoomAllocat
 
   const doubleRate = Math.max(0, (selectedOption ? selectedOption.doubleRate : hotel.doubleRate) || 0);
   const extraBedRate = Math.max(0, (selectedOption ? selectedOption.extraBedRate : hotel.extraBedRate) || 0);
+  const explicitTriple = selectedOption ? selectedOption.tripleRate : hotel.tripleRate;
+  const explicitQuad = selectedOption ? selectedOption.quadRate : hotel.quadRate;
   const nights = Math.max(0, hotel.nights || 0);
   
   const doubleRooms = Math.max(0, allocation?.doubleRooms || 0);
   const tripleRooms = Math.max(0, allocation?.tripleRooms || 0);
   const quadRooms = Math.max(0, allocation?.quadRooms || 0);
 
-  const tripleRate = doubleRate + extraBedRate;
-  const quadRate = doubleRate + (extraBedRate * 2);
+  const tripleRate = explicitTriple && explicitTriple > 0 ? explicitTriple : doubleRate + extraBedRate;
+  const quadRate = explicitQuad && explicitQuad > 0 ? explicitQuad : doubleRate + (extraBedRate * 2);
 
   const doubleTotal = doubleRooms * doubleRate * nights;
   const tripleTotal = tripleRooms * tripleRate * nights;
@@ -49,8 +51,8 @@ export function calculateHotelItemCost(hotel: HotelItem, allocation: RoomAllocat
     ? hotel.options.map((opt) => {
         const dRate = Math.max(0, opt.doubleRate || 0);
         const exRate = Math.max(0, opt.extraBedRate || 0);
-        const tRate = dRate + exRate;
-        const qRate = dRate + (exRate * 2);
+        const tRate = opt.tripleRate && opt.tripleRate > 0 ? opt.tripleRate : dRate + exRate;
+        const qRate = opt.quadRate && opt.quadRate > 0 ? opt.quadRate : dRate + (exRate * 2);
         const dTot = doubleRooms * dRate * nights;
         const tTot = tripleRooms * tRate * nights;
         const qTot = quadRooms * qRate * nights;

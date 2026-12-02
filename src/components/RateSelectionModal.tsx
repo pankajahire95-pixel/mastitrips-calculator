@@ -10,6 +10,8 @@ export interface AppliedMasterRate {
   roomCategory: string;
   mealPlan: MealPlanType;
   doubleRate: number;
+  tripleRate?: number;
+  quadRate?: number;
   extraBedRate: number;
   supplier: string;
   seasonName: string;
@@ -104,6 +106,8 @@ export const RateSelectionModal: React.FC<RateSelectionModalProps> = ({
       roomCategory: activeCategory.name,
       mealPlan: chosenRate.mealPlan,
       doubleRate: chosenRate.doubleRate,
+      tripleRate: chosenRate.tripleRate,
+      quadRate: chosenRate.quadRate,
       extraBedRate: chosenRate.extraBedRate,
       supplier: hotel.supplierName,
       seasonName: chosenRate.seasonName,
@@ -281,9 +285,17 @@ export const RateSelectionModal: React.FC<RateSelectionModalProps> = ({
                         <div className="text-sm font-black text-blue-700 font-brand">
                           {formatINR(rate.doubleRate)} <span className="text-[10px] font-semibold text-slate-500">/ Dbl</span>
                         </div>
-                        <div className="text-[11px] font-semibold text-slate-600">
-                          Ex. Bed: {formatINR(rate.extraBedRate)}
-                        </div>
+                        {(rate.tripleRate || rate.quadRate) ? (
+                          <div className="text-[11px] font-semibold text-indigo-700">
+                            {rate.tripleRate ? `Tpl: ${formatINR(rate.tripleRate)}` : ''}
+                            {rate.tripleRate && rate.quadRate ? ' • ' : ''}
+                            {rate.quadRate ? `Quad: ${formatINR(rate.quadRate)}` : ''}
+                          </div>
+                        ) : (
+                          <div className="text-[11px] font-semibold text-slate-600">
+                            Ex. Bed: {formatINR(rate.extraBedRate)}
+                          </div>
+                        )}
                       </div>
                     </button>
                   );
