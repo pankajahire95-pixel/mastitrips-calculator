@@ -17,7 +17,9 @@ import {
   Users,
   Database,
   RefreshCw,
-  BookmarkPlus
+  BookmarkPlus,
+  ChevronDown,
+  Search
 } from 'lucide-react';
 
 interface HotelsSectionProps {
@@ -76,11 +78,18 @@ function ensureHotelWithOptions(hotel: HotelItem): {
   };
 }
 
+interface MasterHotelDropdownEntry {
+  mh: MasterHotel;
+  ratePlan: string;
+  rateText: string;
+  sortRate: number;
+}
+
 function getMasterHotelDropdownEntries(
   masterHotels: MasterHotel[],
   destination: string,
   travelDate?: string
-): Array<{ mh: MasterHotel; label: string; sortRate: number }> {
+): MasterHotelDropdownEntry[] {
   return findMasterHotelsByDestination(masterHotels, destination)
     .map((mh) => {
       const activeRates = mh.roomCategories.flatMap((cat) =>
@@ -96,7 +105,8 @@ function getMasterHotelDropdownEntries(
         const range = min === max ? formatINR(min) : `${formatINR(min)}–${formatINR(max)}`;
         return {
           mh,
-          label: `${mh.hotelName} (${mh.starCategory}) — MAP ${range}`,
+          ratePlan: 'MAP',
+          rateText: range,
           sortRate: min,
         };
       }
@@ -107,14 +117,16 @@ function getMasterHotelDropdownEntries(
         );
         return {
           mh,
-          label: `${mh.hotelName} (${mh.starCategory}) — ${lowest.mealPlan} ${formatINR(lowest.doubleRate)}`,
+          ratePlan: lowest.mealPlan,
+          rateText: formatINR(lowest.doubleRate),
           sortRate: lowest.doubleRate,
         };
       }
 
       return {
         mh,
-        label: `${mh.hotelName} (${mh.starCategory})`,
+        ratePlan: '',
+        rateText: '',
         sortRate: Number.MAX_SAFE_INTEGER,
       };
     })
@@ -139,6 +151,120 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
     optionId: string;
     masterHotel: MasterHotel;
   } | null>(null);
+  const [openMasterPickerKey, setOpenMasterPickerKey] = useState<string | null>(null);
+  const [masterPickerSearch, setMasterPickerSearch] = useState<string>('');
+
+  const renderMasterHotelPicker = (
+    pickerKey: string,
+    hotelIndex: number,
+    optionId: string,
+    destination: string,
+    entries: MasterHotelDropdownEntry[],
+    fullWidth: boolean
+  ) => {
+    const isOpen = openMasterPickerKey === pickerKey;
+    const query = masterPickerSearch.trim().toLowerCase();
+    const filteredEntries = query
+      ? entries.filter(
+          ({ mh }) =>
+            mh.hotelName.toLowerCase().includes(query) ||
+            mh.starCategory.toLowerCase().includes(query)
+        )
+      : entries;
+
+    return (
+      <div className={`relative ${fullWidth ? 'w-full' : 'shrink-0'}`}>
+        <button
+          type="button"
+          onClick={() => {
+            setMasterPickerSearch('');
+            setOpenMasterPickerKey(isOpen ? null : pickerKey);
+          }}
+          title={`Pick from ${entries.length} master hotel(s) in ${destination}`}
+          className={`${
+            fullWidth
+              ? 'w-full justify-between px-2.5 py-1.5'
+              : 'justify-between gap-1.5 px-2.5 py-1.5 max-w-[140px]'
+          } inline-flex items-center bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg text-xs font-bold text-indigo-800 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500/20`}
+        >
+          <span className="truncate">
+            {fullWidth
+              ? `Pick from Master (${entries.length} in ${destination})…`
+              : `Master (${entries.length})`}
+          </span>
+          <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+        </button>
+
+        {isOpen && (
+          <>
+            <div
+              className="fixed inset-0 z-40"
+              onClick={() => setOpenMasterPickerKey(null)}
+            />
+            <div
+              className={`absolute left-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden flex flex-col ${
+                fullWidth ? 'w-full min-w-[280px]' : 'w-[340px] sm:w-[390px] max-w-[92vw]'
+              }`}
+            >
+              {entries.length > 5 && (
+                <div className="p-2 border-b border-slate-100 bg-slate-50 flex items-center gap-1.5">
+                  <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <input
+                    type="text"
+                    autoFocus
+                    placeholder="Filter hotels..."
+                    value={masterPickerSearch}
+                    onChange={(e) => setMasterPickerSearch(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-md px-2 py-1 text-xs text-slate-800 focus:outline-none focus:border-indigo-400"
+                  />
+                </div>
+              )}
+
+              <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
+                {filteredEntries.length === 0 ? (
+                  <div className="px-3 py-3 text-xs text-slate-500 text-center">
+                    No matching hotels
+                  </div>
+                ) : (
+                  filteredEntries.map(({ mh, ratePlan, rateText }) => (
+                    <button
+                      key={mh.id}
+                      type="button"
+                      onClick={() => {
+                        setOpenMasterPickerKey(null);
+                        setRateModalTarget({ hotelIndex, optionId, masterHotel: mh });
+                      }}
+                      className="w-full px-3 py-2 text-left hover:bg-indigo-50/70 transition flex items-center justify-between gap-2 cursor-pointer"
+                    >
+                      <div className="min-w-0 flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-indigo-950 truncate">
+                          {mh.hotelName}
+                        </span>
+                        <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200/80 px-1.5 py-0.5 rounded shrink-0">
+                          {mh.starCategory}
+                        </span>
+                      </div>
+                      {rateText && (
+                        <span
+                          className={`text-[11px] font-extrabold px-2 py-0.5 rounded-md border shrink-0 whitespace-nowrap ${
+                            ratePlan === 'MAP'
+                              ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                              : 'text-blue-700 bg-blue-50 border-blue-200'
+                          }`}
+                        >
+                          {ratePlan} {rateText}
+                        </span>
+                      )}
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    );
+  };
 
   const masterDestinations = useMemo(() => getMasterDestinations(masterHotels, true), [masterHotels]);
   const totalPayingPax = (pax.adults || 0) + (pax.children || 0);
@@ -653,25 +779,15 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
 
                   {/* Master Picker + Hotel Name */}
                   <div className="space-y-1.5">
-                    {destMasterEntries.length > 0 && (
-                      <select
-                        value=""
-                        onChange={(e) => {
-                          const entry = destMasterEntries.find((item) => item.mh.id === e.target.value);
-                          if (entry) {
-                            setRateModalTarget({ hotelIndex, optionId: activeOption.id, masterHotel: entry.mh });
-                          }
-                        }}
-                        className="w-full bg-indigo-50 border border-indigo-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-indigo-800"
-                      >
-                        <option value="">Pick from Master ({destMasterEntries.length} in {normalized.destination})…</option>
-                        {destMasterEntries.map(({ mh, label }) => (
-                          <option key={mh.id} value={mh.id}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
-                    )}
+                    {destMasterEntries.length > 0 &&
+                      renderMasterHotelPicker(
+                        `mobile-${hotelIndex}`,
+                        hotelIndex,
+                        activeOption.id,
+                        normalized.destination,
+                        destMasterEntries,
+                        true
+                      )}
 
                     <div className="flex items-center gap-1.5">
                       <input
@@ -841,30 +957,15 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
                         Hotel Name / Master *
                       </label>
                       <div className="flex items-center gap-1.5">
-                        {destMasterEntries.length > 0 && (
-                          <select
-                            value=""
-                            onChange={(e) => {
-                              const entry = destMasterEntries.find((item) => item.mh.id === e.target.value);
-                              if (entry) {
-                                setRateModalTarget({
-                                  hotelIndex,
-                                  optionId: activeOption.id,
-                                  masterHotel: entry.mh,
-                                });
-                              }
-                            }}
-                            title={`Pick from ${destMasterEntries.length} master hotel(s) in ${normalized.destination}`}
-                            className="bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg px-2 py-1.5 text-xs font-bold text-indigo-800 cursor-pointer focus:outline-none focus:border-indigo-500 max-w-[140px] shrink-0"
-                          >
-                            <option value="">Master ({destMasterEntries.length})</option>
-                            {destMasterEntries.map(({ mh, label }) => (
-                              <option key={mh.id} value={mh.id}>
-                                {label}
-                              </option>
-                            ))}
-                          </select>
-                        )}
+                        {destMasterEntries.length > 0 &&
+                          renderMasterHotelPicker(
+                            `desktop-${hotelIndex}`,
+                            hotelIndex,
+                            activeOption.id,
+                            normalized.destination,
+                            destMasterEntries,
+                            false
+                          )}
                         <input
                           type="text"
                           placeholder="Hotel name..."
