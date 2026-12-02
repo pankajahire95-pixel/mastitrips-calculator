@@ -114,22 +114,22 @@ export const RateSelectionModal: React.FC<RateSelectionModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-3 sm:p-5">
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden text-xs flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="bg-slate-950 px-5 py-3.5 text-white flex items-center justify-between border-b border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center">
+        <div className="bg-slate-950 px-3.5 sm:px-5 py-3 sm:py-3.5 text-white flex items-center justify-between gap-2 border-b border-slate-800">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center shrink-0">
               <Building2 className="w-4 h-4 text-white" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold font-brand">{hotel.hotelName}</h3>
-                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/30 text-[10px] font-bold">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <h3 className="text-sm font-bold font-brand truncate">{hotel.hotelName}</h3>
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/30 text-[10px] font-bold shrink-0">
                   <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
                   {hotel.starCategory}
                 </span>
               </div>
-              <div className="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
+              <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
                 <span className="inline-flex items-center gap-1">
-                  <MapPin className="w-3 h-3 text-blue-400" />
+                  <MapPin className="w-3 h-3 text-blue-400 shrink-0" />
                   {hotel.destination}{hotel.location ? ` • ${hotel.location}` : ''}
                 </span>
                 {hotel.supplierName && <span>• Supplier: {hotel.supplierName}</span>}
@@ -139,14 +139,14 @@ export const RateSelectionModal: React.FC<RateSelectionModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg cursor-pointer"
+            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-5 space-y-4 overflow-y-auto custom-scrollbar">
+        <div className="p-3.5 sm:p-5 space-y-4 overflow-y-auto custom-scrollbar">
           {/* Step 1: Room Category */}
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-2">

@@ -203,7 +203,7 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
             />
             <div
               className={`absolute left-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden flex flex-col ${
-                fullWidth ? 'w-full min-w-[280px]' : 'w-[340px] sm:w-[390px] max-w-[92vw]'
+                fullWidth ? 'w-full max-w-[calc(100vw-2rem)]' : 'w-[340px] sm:w-[400px] max-w-[calc(100vw-2rem)]'
               }`}
             >
               {entries.length > 5 && (
@@ -674,7 +674,7 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
 
         {/* 1-Click Suggestions */}
         {roomSuggestions.length > 0 && totalPayingPax > 0 && (
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
             <span className="text-xs text-slate-500 font-semibold hidden md:inline">Quick Setup:</span>
             {roomSuggestions.slice(0, 2).map((sug, i) => (
               <button

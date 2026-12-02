@@ -315,7 +315,7 @@ export const App: React.FC = () => {
 
   return (
     <PinGate>
-      <div className="min-h-screen bg-slate-100/70 flex flex-col selection:bg-blue-600 selection:text-white">
+      <div className="min-h-screen bg-slate-100/70 flex flex-col overflow-x-clip selection:bg-blue-600 selection:text-white">
       
       {/* 1. Header Bar */}
       <Header
@@ -360,7 +360,7 @@ export const App: React.FC = () => {
           </div>
         ) : (
           /* CRM Compact Record Context Strip when collapsed */
-          <div className="bg-white rounded-xl border border-slate-200 shadow-xs px-4 py-2.5 mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xs px-3 sm:px-4 py-2.5 mb-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
             <div className="flex flex-wrap items-center gap-3 text-xs">
               <span className="font-bold text-slate-900 text-sm font-brand">
                 {packageData.packageDetails.packageName || 'Untitled Package'}
@@ -417,7 +417,7 @@ export const App: React.FC = () => {
           <div className="lg:col-span-8 xl:col-span-9 space-y-3.5">
             
             {/* Interactive Service Tab Bar (CRM Segmented Tabs) */}
-            <div className="bg-white/95 rounded-xl border border-slate-200 p-1 shadow-xs flex items-center justify-between gap-1 overflow-x-auto sticky top-[49px] sm:top-[53px] z-30 backdrop-blur-md touch-pan-x no-scrollbar">
+            <div className="bg-white/95 rounded-xl border border-slate-200 p-1 shadow-xs flex items-center justify-between gap-1 overflow-x-auto sticky top-[45px] sm:top-[49px] z-30 backdrop-blur-md touch-pan-x no-scrollbar">
               <div className="flex items-center gap-1 min-w-max">
                 <button
                   type="button"
