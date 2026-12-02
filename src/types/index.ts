@@ -6,6 +6,7 @@ export type VehicleType =
   | 'Innova' 
   | 'Innova Crysta' 
   | 'Tempo Traveller' 
+  | 'Urbania'
   | 'Mini Bus' 
   | 'Bus' 
   | 'Custom Vehicle';
@@ -158,6 +159,28 @@ export interface VehicleItem {
   numberOfDays: number;
   ratePerDay: number;
   costingBasis: VehicleCostingBasis;
+}
+
+export interface MasterVehicleRoute {
+  id: string;
+  region: string;
+  destination: string;
+  duration: string;
+  pickupPoint: string;
+  dropPoint: string;
+  rates: {
+    sedan: number;
+    muv: number;
+    crysta: number;
+    tt12: number;
+    tt17: number;
+    urbania: number;
+  };
+  supplierName?: string;
+  notes?: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface MealItem {

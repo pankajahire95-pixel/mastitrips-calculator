@@ -1,8 +1,14 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { PackageData, PricingSettings, RoomAllocation, MasterHotel } from './types';
+import { PackageData, PricingSettings, RoomAllocation, MasterHotel, MasterVehicleRoute } from './types';
 import { calculateMasterPackageCost, generateSmartWarnings } from './engine/calculator';
 import { loadActivePackage, saveActivePackage, savePackageToLibrary, getSavedPackagesList, mergeCloudQuotations } from './utils/storage';
 import { loadMasterHotels, saveMasterHotels } from './utils/hotelMasterStorage';
+import {
+  loadMasterVehicles,
+  pullMasterVehiclesFromCloud,
+  pushMasterVehiclesToCloud,
+  saveMasterVehicles,
+} from './utils/vehicleMasterStorage';
 import { pullQuotationsFromCloud, pushQuotationToCloud } from './utils/quotationCloud';
 import {
   CloudSyncConfig,
@@ -52,6 +58,7 @@ import { CostBreakdownModal } from './components/CostBreakdownModal';
 import { CalculationExplanationModal } from './components/CalculationExplanationModal';
 import { SavedPackagesModal } from './components/SavedPackagesModal';
 import { HotelMasterModal } from './components/HotelMasterModal';
+import { VehicleMasterModal } from './components/VehicleMasterModal';
 import { WhatsAppQuoteModal } from './components/WhatsAppQuoteModal';
 import { PrintCostingSheet } from './components/PrintCostingSheet';
 import { PinGate } from './components/PinGate';
@@ -77,9 +84,11 @@ export const App: React.FC = () => {
   const [isAuditOpen, setIsAuditOpen] = useState(false);
   const [isSavedListOpen, setIsSavedListOpen] = useState(false);
   const [isHotelMasterOpen, setIsHotelMasterOpen] = useState(false);
+  const [isVehicleMasterOpen, setIsVehicleMasterOpen] = useState(false);
   const [isWhatsAppOpen, setIsWhatsAppOpen] = useState(false);
   const [isMobileSummaryOpen, setIsMobileSummaryOpen] = useState(false);
   const [masterHotels, setMasterHotels] = useState<MasterHotel[]>(() => loadMasterHotels());
+  const [masterVehicles, setMasterVehicles] = useState<MasterVehicleRoute[]>(() => loadMasterVehicles());
   const [cloudConfig, setCloudConfig] = useState<CloudSyncConfig>(() => loadCloudSyncConfig());
   const [cloudStatus, setCloudStatus] = useState<CloudSyncStatus>(() =>
     isCloudConfigured(loadCloudSyncConfig()) ? 'syncing' : 'local'
@@ -133,6 +142,20 @@ export const App: React.FC = () => {
           console.warn('Quotation cloud sync skipped (check Firebase rules for mastitrips/quotations):', quoteErr);
         }
 
+        // Also sync Vehicle Master without failing Hotel Master status
+        try {
+          const remoteVehicles = await pullMasterVehiclesFromCloud(cfg);
+          if (remoteVehicles && remoteVehicles.length > 0) {
+            setMasterVehicles(remoteVehicles);
+            saveMasterVehicles(remoteVehicles);
+          } else {
+            const localVehicles = loadMasterVehicles();
+            await pushMasterVehiclesToCloud(cfg, localVehicles);
+          }
+        } catch (vehErr) {
+          console.warn('Vehicle Master cloud sync skipped:', vehErr);
+        }
+
         setCloudStatus('synced');
       } catch (err) {
         setCloudStatus('error');
@@ -163,6 +186,19 @@ export const App: React.FC = () => {
             setCloudStatus('error');
             setCloudError(err instanceof Error ? err.message : 'Cloud push failed');
           });
+      }
+    },
+    [cloudConfig]
+  );
+
+  const handleMasterVehiclesChange = useCallback(
+    (nextVehicles: MasterVehicleRoute[]) => {
+      setMasterVehicles(nextVehicles);
+      saveMasterVehicles(nextVehicles);
+      if (isCloudConfigured(cloudConfig)) {
+        void pushMasterVehiclesToCloud(cloudConfig, nextVehicles).catch((err) => {
+          console.warn('Vehicle Master push skipped:', err);
+        });
       }
     },
     [cloudConfig]
@@ -555,7 +591,11 @@ export const App: React.FC = () => {
                   vehicles={packageData.vehicles}
                   pax={packageData.pax}
                   packageDays={packageData.packageDetails.days}
+                  packageDestination={packageData.packageDetails.destination}
+                  masterVehicles={masterVehicles}
+                  onOpenVehicleMaster={() => setIsVehicleMasterOpen(true)}
                   onChange={(vehicles) => setPackageData({ ...packageData, vehicles })}
+                  onNotify={showToast}
                 />
               )}
 
@@ -749,6 +789,14 @@ export const App: React.FC = () => {
         cloudError={cloudError}
         onSaveCloudConfig={handleSaveCloudConfig}
         onSyncNow={() => syncWithCloud(cloudConfig, masterHotels)}
+        onNotify={showToast}
+      />
+
+      <VehicleMasterModal
+        isOpen={isVehicleMasterOpen}
+        onClose={() => setIsVehicleMasterOpen(false)}
+        masterVehicles={masterVehicles}
+        onChangeMasterVehicles={handleMasterVehiclesChange}
         onNotify={showToast}
       />
 

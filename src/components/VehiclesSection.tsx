@@ -1,22 +1,82 @@
-import React from 'react';
-import { VehicleItem, PaxDetails, VehicleType, VehicleCostingBasis } from '../types';
+import React, { useMemo, useState } from 'react';
+import { MasterVehicleRoute, VehicleItem, PaxDetails, VehicleType, VehicleCostingBasis } from '../types';
 import { calculateVehicleItemCost } from '../engine/calculator';
+import {
+  MasterVehicleSlot,
+  parseDurationDays,
+  scoreVehicleRouteMatch,
+  VEHICLE_SLOT_META,
+} from '../utils/vehicleMasterStorage';
 import { formatINR, generateUniqueId, parsePositiveNumber } from '../utils/formatters';
-import { Car, Plus, Trash2, Copy } from 'lucide-react';
+import { Car, Plus, Trash2, Copy, Database, Search, X, MapPin, Clock } from 'lucide-react';
 
 interface VehiclesSectionProps {
   vehicles: VehicleItem[];
   pax: PaxDetails;
   packageDays: number;
+  packageDestination?: string;
+  masterVehicles: MasterVehicleRoute[];
+  onOpenVehicleMaster: () => void;
   onChange: (vehicles: VehicleItem[]) => void;
+  onNotify?: (msg: string) => void;
 }
+
+const SLOTS: MasterVehicleSlot[] = ['sedan', 'muv', 'crysta', 'tt12', 'tt17', 'urbania'];
 
 export const VehiclesSection: React.FC<VehiclesSectionProps> = ({
   vehicles,
   pax,
   packageDays,
+  packageDestination = '',
+  masterVehicles,
+  onOpenVehicleMaster,
   onChange,
+  onNotify,
 }) => {
+  const [pickerTargetIndex, setPickerTargetIndex] = useState<number | null>(null);
+  const [pickerSearch, setPickerSearch] = useState('');
+
+  const rankedMasterRoutes = useMemo(() => {
+    const q = pickerSearch.trim().toLowerCase();
+    return masterVehicles
+      .filter((r) => r.isActive)
+      .filter((r) => {
+        if (!q) return true;
+        return (
+          r.destination.toLowerCase().includes(q) ||
+          r.pickupPoint.toLowerCase().includes(q) ||
+          r.dropPoint.toLowerCase().includes(q) ||
+          r.duration.toLowerCase().includes(q) ||
+          r.region.toLowerCase().includes(q)
+        );
+      })
+      .map((route) => ({
+        route,
+        score: scoreVehicleRouteMatch(route, packageDestination, packageDays),
+      }))
+      .sort((a, b) => b.score - a.score || a.route.destination.localeCompare(b.route.destination));
+  }, [masterVehicles, pickerSearch, packageDestination, packageDays]);
+
+  const applyMasterVehicle = (index: number, route: MasterVehicleRoute, slot: MasterVehicleSlot) => {
+    const meta = VEHICLE_SLOT_META[slot];
+    const rate = route.rates[slot];
+    const target = vehicles[index];
+    if (!target) return;
+
+    const updated: VehicleItem = {
+      ...target,
+      vehicleType: meta.vehicleType,
+      vehicleName: `${meta.vehicleName} — ${route.destination} (${route.duration} • ${route.pickupPoint}→${route.dropPoint})`,
+      numberOfDays: parseDurationDays(route.duration, packageDays || 1),
+      ratePerDay: rate,
+      costingBasis: 'per_trip',
+    };
+    const next = [...vehicles];
+    next[index] = updated;
+    onChange(next);
+    setPickerTargetIndex(null);
+    onNotify?.(`Applied ${meta.shortLabel} (${formatINR(rate)}) for ${route.destination}`);
+  };
   const addVehicle = () => {
     const newVehicle: VehicleItem = {
       id: generateUniqueId('veh'),
@@ -71,10 +131,20 @@ export const VehiclesSection: React.FC<VehiclesSectionProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           <span className="text-xs font-semibold text-slate-600 tabular-nums">
             Total Net: <strong className="text-blue-700 font-brand text-sm ml-1">{formatINR(totalCost)}</strong>
           </span>
+
+          <button
+            type="button"
+            onClick={onOpenVehicleMaster}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition cursor-pointer"
+            title="Manage Vehicle Master Database"
+          >
+            <Database className="w-3.5 h-3.5 text-emerald-600" />
+            <span className="hidden sm:inline">Master DB</span>
+          </button>
 
           <button
             type="button"
@@ -108,7 +178,19 @@ export const VehiclesSection: React.FC<VehiclesSectionProps> = ({
               return (
                 <div key={v.id} className="rounded-xl border border-slate-200 bg-slate-50/40 p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80">
-                    <span className="text-xs font-bold text-slate-800">{v.vehicleType}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-bold text-slate-800">{v.vehicleType}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPickerSearch('');
+                          setPickerTargetIndex(idx);
+                        }}
+                        className="px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10px] font-bold cursor-pointer"
+                      >
+                        Pick Master Route
+                      </button>
+                    </div>
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs font-black text-blue-700 font-brand tabular-nums">{formatINR(subtotal)}</span>
                       <button
@@ -143,6 +225,7 @@ export const VehiclesSection: React.FC<VehiclesSectionProps> = ({
                         <option value="Innova">Innova</option>
                         <option value="Innova Crysta">Innova Crysta</option>
                         <option value="Tempo Traveller">Tempo Traveller</option>
+                        <option value="Urbania">Force Urbania</option>
                         <option value="Mini Bus">Mini Bus</option>
                         <option value="Bus">Bus</option>
                         <option value="Custom Vehicle">Custom Vehicle</option>
@@ -241,18 +324,32 @@ export const VehiclesSection: React.FC<VehiclesSectionProps> = ({
                         <option value="Innova">Innova</option>
                         <option value="Innova Crysta">Innova Crysta</option>
                         <option value="Tempo Traveller">Tempo Traveller</option>
+                        <option value="Urbania">Force Urbania</option>
                         <option value="Mini Bus">Mini Bus</option>
                         <option value="Bus">Bus</option>
                         <option value="Custom Vehicle">Custom Vehicle</option>
                       </select>
                     </td>
                     <td className="py-2 px-2">
-                      <input
-                        type="text"
-                        value={v.vehicleName}
-                        onChange={(e) => updateVehicle(idx, { ...v, vehicleName: e.target.value })}
-                        className="w-full bg-white border border-slate-300 rounded-md px-2 py-1 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs"
-                      />
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPickerSearch('');
+                            setPickerTargetIndex(idx);
+                          }}
+                          className="px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10px] font-bold shrink-0 cursor-pointer"
+                          title="Pick route & rate from Vehicle Master"
+                        >
+                          Master
+                        </button>
+                        <input
+                          type="text"
+                          value={v.vehicleName}
+                          onChange={(e) => updateVehicle(idx, { ...v, vehicleName: e.target.value })}
+                          className="w-full min-w-0 bg-white border border-slate-300 rounded-md px-2 py-1 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs"
+                        />
+                      </div>
                     </td>
                     <td className="py-2 px-1 text-center">
                       <input
@@ -324,6 +421,97 @@ export const VehiclesSection: React.FC<VehiclesSectionProps> = ({
         </div>
       </div>
     )}
-  </section>
-);
+
+      {/* Smart Route Picker Modal */}
+      {pickerTargetIndex !== null && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-3 sm:p-5">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden text-xs">
+            <div className="bg-slate-950 px-4 py-3 text-white flex items-center justify-between gap-2 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <Car className="w-4 h-4 text-emerald-400" />
+                <span className="font-bold text-sm font-brand">Pick Route &amp; Vehicle from Master</span>
+                {packageDestination && (
+                  <span className="px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 text-[10px] font-bold">
+                    Matched for: {packageDestination} ({packageDays}D)
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setPickerTargetIndex(null)}
+                className="p-1 text-slate-400 hover:text-white rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 border-b border-slate-200 bg-slate-50 flex items-center gap-2">
+              <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <input
+                type="text"
+                autoFocus
+                value={pickerSearch}
+                onChange={(e) => setPickerSearch(e.target.value)}
+                placeholder="Search destination (Manali, Shimla, Delhi-Agra, Kedarnath), pickup, or duration..."
+                className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-blue-500"
+              />
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 space-y-2">
+              {rankedMasterRoutes.length === 0 ? (
+                <div className="py-10 text-center text-slate-400">No matching routes found.</div>
+              ) : (
+                rankedMasterRoutes.map(({ route, score }) => (
+                  <div
+                    key={route.id}
+                    className={`rounded-xl border p-3 space-y-2 ${
+                      score >= 10 ? 'border-emerald-300 bg-emerald-50/30' : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-bold text-slate-900 text-xs">{route.destination}</span>
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-[10px]">
+                          <Clock className="w-2.5 h-2.5" />
+                          {route.duration}
+                        </span>
+                        {score >= 10 && (
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                            Best Match
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-slate-500 flex items-center gap-1">
+                        <MapPin className="w-3 h-3 text-slate-400" />
+                        <span>{route.pickupPoint} → {route.dropPoint}</span>
+                        <span className="text-slate-400">• {route.region}</span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-1.5 tabular-nums">
+                      {SLOTS.map((slot) => (
+                        <button
+                          key={slot}
+                          type="button"
+                          onClick={() => applyMasterVehicle(pickerTargetIndex, route, slot)}
+                          className="p-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-400 text-left transition cursor-pointer group"
+                        >
+                          <div className="text-[10px] font-semibold text-slate-500 group-hover:text-emerald-700">
+                            {VEHICLE_SLOT_META[slot].shortLabel}
+                          </div>
+                          <div className="text-xs font-extrabold text-slate-900 group-hover:text-emerald-900">
+                            {formatINR(route.rates[slot])}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
 };
