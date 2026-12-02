@@ -663,32 +663,36 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
 
                 <div className="space-y-3 mt-3">
                   {viewingHotel.roomCategories.map((cat) => {
-                    const catRates = [...(activeTravelDate ? filterRatesForTravelDate(cat.rates, activeTravelDate) : cat.rates)]
-                      .sort((a, b) => a.doubleRate - b.doubleRate);
+                    const catRates = [...cat.rates].sort((a, b) => a.doubleRate - b.doubleRate);
+                    const matchingRateIds = new Set(
+                      activeTravelDate
+                        ? filterRatesForTravelDate(cat.rates, activeTravelDate).map((r) => r.id)
+                        : []
+                    );
 
                     return (
                     <div key={cat.id} className="border border-slate-200 rounded-xl overflow-hidden">
-                      <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 font-bold text-slate-800 text-xs flex items-center justify-between">
+                      <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 font-bold text-slate-800 text-xs flex flex-wrap items-center justify-between gap-1">
                         <span>{cat.name}</span>
-                        {activeTravelDate && (
-                          <span className="text-[10px] font-semibold text-emerald-700">
-                            {catRates.length} rate(s) for {formatDateDDMMYYYY(activeTravelDate)}
-                          </span>
-                        )}
+                        <span className="text-[10px] font-semibold text-slate-500">
+                          {catRates.length} rate(s)
+                          {activeTravelDate && matchingRateIds.size > 0 && (
+                            <span className="text-emerald-700 ml-1">
+                              • {matchingRateIds.size} matching {formatDateDDMMYYYY(activeTravelDate)}
+                            </span>
+                          )}
+                        </span>
                       </div>
                       {catRates.length === 0 ? (
                         <div className="p-3 text-center text-slate-400 text-[11px]">
-                          No rates valid on {formatDateDDMMYYYY(activeTravelDate)}
+                          No rates added for this room category
                         </div>
                       ) : (
                         <>
                       {/* Mobile Card View (< md) */}
                       <div className="md:hidden divide-y divide-slate-100">
                         {catRates.map((r) => {
-                          const isDateMatch =
-                            Boolean(activeTravelDate) &&
-                            (!r.validFrom || activeTravelDate >= r.validFrom) &&
-                            (!r.validTo || activeTravelDate <= r.validTo);
+                          const isDateMatch = matchingRateIds.has(r.id);
                           return (
                             <div key={r.id} className={`p-3 space-y-1.5 ${isDateMatch ? 'bg-emerald-50/70' : 'bg-white'}`}>
                               <div className="flex items-center justify-between gap-2">
@@ -728,10 +732,7 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                           </thead>
                           <tbody className="divide-y divide-slate-100 tabular-nums">
                             {catRates.map((r) => {
-                              const isDateMatch =
-                                Boolean(activeTravelDate) &&
-                                (!r.validFrom || activeTravelDate >= r.validFrom) &&
-                                (!r.validTo || activeTravelDate <= r.validTo);
+                              const isDateMatch = matchingRateIds.has(r.id);
                               return (
                                 <tr key={r.id} className={isDateMatch ? 'bg-emerald-50/70' : 'hover:bg-slate-50'}>
                                   <td className="py-2 px-3 font-semibold text-slate-900">
