@@ -45,6 +45,8 @@ import {
   Eye,
   FileSpreadsheet,
   Calendar,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 
 interface HotelMasterModalProps {
@@ -136,7 +138,12 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
 
   const [editingHotel, setEditingHotel] = useState<MasterHotel | null>(null);
   const [viewingHotel, setViewingHotel] = useState<MasterHotel | null>(null);
+  const [expandedSeasonKeys, setExpandedSeasonKeys] = useState<Record<string, boolean>>({});
   const [historyHotel, setHistoryHotel] = useState<MasterHotel | null>(null);
+
+  React.useEffect(() => {
+    setExpandedSeasonKeys({});
+  }, [viewingHotel?.id]);
   const [isCloudSetupOpen, setIsCloudSetupOpen] = useState(false);
   const [draftCloud, setDraftCloud] = useState<CloudSyncConfig>(cloudConfig);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -663,19 +670,68 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
 
                 <div className="space-y-3 mt-3">
                   {viewingHotel.roomCategories.map((cat) => {
-                    const catRates = [...cat.rates].sort((a, b) => a.doubleRate - b.doubleRate);
+                    const todayIso = new Date().toISOString().slice(0, 10);
                     const matchingRateIds = new Set(
                       activeTravelDate
                         ? filterRatesForTravelDate(cat.rates, activeTravelDate).map((r) => r.id)
                         : []
                     );
 
+                    // Group rates by Season + Validity
+                    const seasonMap = new Map<
+                      string,
+                      {
+                        key: string;
+                        seasonName: string;
+                        validFrom: string;
+                        validTo: string;
+                        rates: SeasonRateEntry[];
+                        isPast: boolean;
+                        hasDateMatch: boolean;
+                      }
+                    >();
+
+                    for (const r of cat.rates) {
+                      const sKey = `${cat.id}__${r.seasonName}__${r.validFrom || ''}__${r.validTo || ''}`;
+                      let group = seasonMap.get(sKey);
+                      if (!group) {
+                        const isPast = Boolean(r.validTo && r.validTo < todayIso);
+                        group = {
+                          key: sKey,
+                          seasonName: r.seasonName,
+                          validFrom: r.validFrom || '',
+                          validTo: r.validTo || '',
+                          rates: [],
+                          isPast,
+                          hasDateMatch: false,
+                        };
+                        seasonMap.set(sKey, group);
+                      }
+                      group.rates.push(r);
+                      if (matchingRateIds.has(r.id)) {
+                        group.hasDateMatch = true;
+                      }
+                    }
+
+                    const seasonGroups = Array.from(seasonMap.values())
+                      .map((g) => ({
+                        ...g,
+                        rates: [...g.rates].sort((a, b) => a.doubleRate - b.doubleRate),
+                      }))
+                      .sort((a, b) => {
+                        if (a.isPast !== b.isPast) return a.isPast ? 1 : -1;
+                        if (!a.isPast) {
+                          return (a.validFrom || '9999-99-99').localeCompare(b.validFrom || '9999-99-99');
+                        }
+                        return (b.validTo || '').localeCompare(a.validTo || '');
+                      });
+
                     return (
                     <div key={cat.id} className="border border-slate-200 rounded-xl overflow-hidden">
                       <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 font-bold text-slate-800 text-xs flex flex-wrap items-center justify-between gap-1">
                         <span>{cat.name}</span>
                         <span className="text-[10px] font-semibold text-slate-500">
-                          {catRates.length} rate(s)
+                          {seasonGroups.length} season(s) • {cat.rates.length} rate(s)
                           {activeTravelDate && matchingRateIds.size > 0 && (
                             <span className="text-emerald-700 ml-1">
                               • {matchingRateIds.size} matching {formatDateDDMMYYYY(activeTravelDate)}
@@ -683,81 +739,137 @@ export const HotelMasterModal: React.FC<HotelMasterModalProps> = ({
                           )}
                         </span>
                       </div>
-                      {catRates.length === 0 ? (
+
+                      {seasonGroups.length === 0 ? (
                         <div className="p-3 text-center text-slate-400 text-[11px]">
                           No rates added for this room category
                         </div>
                       ) : (
-                        <>
-                      {/* Mobile Card View (< md) */}
-                      <div className="md:hidden divide-y divide-slate-100">
-                        {catRates.map((r) => {
-                          const isDateMatch = matchingRateIds.has(r.id);
-                          return (
-                            <div key={r.id} className={`p-3 space-y-1.5 ${isDateMatch ? 'bg-emerald-50/70' : 'bg-white'}`}>
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-bold text-slate-900 text-xs">{r.seasonName}</span>
-                                <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-[10px]">
-                                  {r.mealPlan}
-                                </span>
-                              </div>
-                              <div className="flex items-center justify-between text-[11px] text-slate-500">
-                                <span>{r.validFrom ? formatDateDDMMYYYY(r.validFrom) : 'Open'} to {r.validTo ? formatDateDDMMYYYY(r.validTo) : 'Open'}</span>
-                                {isDateMatch && (
-                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                                    Matches Date
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex items-center justify-between pt-1 tabular-nums">
-                                <span className="text-xs font-black text-blue-700 font-brand">Dbl: {formatINR(r.doubleRate)}</span>
-                                <span className="text-xs font-semibold text-slate-700">Ex. Bed: {formatINR(r.extraBedRate)}</span>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
+                        <div className="divide-y divide-slate-200">
+                          {seasonGroups.map((group) => {
+                            const isExpanded = Boolean(expandedSeasonKeys[group.key]);
+                            const mapRate = group.rates.find((r) => r.mealPlan === 'MAP');
+                            const previewRate = mapRate || group.rates[0];
 
-                      {/* Desktop Table View (md+) */}
-                      <div className="hidden md:block overflow-x-auto">
-                        <table className="w-full text-left border-collapse min-w-[520px]">
-                          <thead className="bg-white text-[10px] uppercase font-bold text-slate-500 border-b border-slate-100">
-                            <tr>
-                              <th className="py-2 px-3">Season</th>
-                              <th className="py-2 px-3">Validity</th>
-                              <th className="py-2 px-3">Meal Plan</th>
-                              <th className="py-2 px-3 text-right">Double Rate</th>
-                              <th className="py-2 px-3 text-right">Extra Bed</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100 tabular-nums">
-                            {catRates.map((r) => {
-                              const isDateMatch = matchingRateIds.has(r.id);
-                              return (
-                                <tr key={r.id} className={isDateMatch ? 'bg-emerald-50/70' : 'hover:bg-slate-50'}>
-                                  <td className="py-2 px-3 font-semibold text-slate-900">
-                                    <span>{r.seasonName}</span>
-                                    {isDateMatch && (
-                                      <span className="ml-2 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                                        Matches Date
+                            return (
+                              <div key={group.key} className={group.isPast ? 'bg-slate-50/60' : 'bg-white'}>
+                                {/* Collapsible Season Header */}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedSeasonKeys((prev) => ({
+                                      ...prev,
+                                      [group.key]: !prev[group.key],
+                                    }))
+                                  }
+                                  className={`w-full px-3 sm:px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-left transition cursor-pointer ${
+                                    group.hasDateMatch
+                                      ? 'bg-emerald-50/70 hover:bg-emerald-50'
+                                      : 'hover:bg-slate-50'
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    {isExpanded ? (
+                                      <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+                                    ) : (
+                                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                                    )}
+                                    <div className="min-w-0">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className={`text-xs font-bold ${group.isPast ? 'text-slate-500' : 'text-slate-900'}`}>
+                                          {group.seasonName}
+                                        </span>
+                                        {group.hasDateMatch && (
+                                          <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                                            Matches Date
+                                          </span>
+                                        )}
+                                        {group.isPast && (
+                                          <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-semibold">
+                                            Past
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="text-[11px] text-slate-500 mt-0.5">
+                                        {group.validFrom ? formatDateDDMMYYYY(group.validFrom) : 'Open'} to{' '}
+                                        {group.validTo ? formatDateDDMMYYYY(group.validTo) : 'Open'}
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  <div className="flex items-center gap-2 shrink-0 ml-auto">
+                                    {previewRate && (
+                                      <span
+                                        className={`text-[11px] font-bold px-2 py-0.5 rounded-md border tabular-nums ${
+                                          previewRate.mealPlan === 'MAP'
+                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                            : 'bg-blue-50 text-blue-700 border-blue-200'
+                                        }`}
+                                      >
+                                        {previewRate.mealPlan} {formatINR(previewRate.doubleRate)}
                                       </span>
                                     )}
-                                  </td>
-                                  <td className="py-2 px-3 text-slate-600">{r.validFrom ? formatDateDDMMYYYY(r.validFrom) : 'Open'} to {r.validTo ? formatDateDDMMYYYY(r.validTo) : 'Open'}</td>
-                                  <td className="py-2 px-3">
-                                    <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-[10px]">
-                                      {r.mealPlan}
+                                    <span className="text-[10px] font-semibold text-slate-400">
+                                      {group.rates.length} plan{group.rates.length === 1 ? '' : 's'}
                                     </span>
-                                  </td>
-                                  <td className="py-2 px-3 text-right font-bold text-slate-900">{formatINR(r.doubleRate)}</td>
-                                  <td className="py-2 px-3 text-right font-semibold text-slate-700">{formatINR(r.extraBedRate)}</td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                        </>
+                                  </div>
+                                </button>
+
+                                {/* Expanded Season Rates */}
+                                {isExpanded && (
+                                  <div className="border-t border-slate-100 bg-slate-50/40">
+                                    {/* Mobile Card View (< md) */}
+                                    <div className="md:hidden divide-y divide-slate-100">
+                                      {group.rates.map((r) => {
+                                        const isDateMatch = matchingRateIds.has(r.id);
+                                        return (
+                                          <div key={r.id} className={`px-3.5 py-2 flex items-center justify-between gap-2 ${isDateMatch ? 'bg-emerald-50/60' : 'bg-white'}`}>
+                                            <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-[10px]">
+                                              {r.mealPlan}
+                                            </span>
+                                            <div className="flex items-center gap-3 tabular-nums">
+                                              <span className="text-xs font-black text-blue-700 font-brand">Dbl: {formatINR(r.doubleRate)}</span>
+                                              <span className="text-xs font-semibold text-slate-600">Ex. Bed: {formatINR(r.extraBedRate)}</span>
+                                            </div>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+
+                                    {/* Desktop Table View (md+) */}
+                                    <div className="hidden md:block overflow-x-auto">
+                                      <table className="w-full text-left border-collapse">
+                                        <thead className="bg-slate-50 text-[10px] uppercase font-bold text-slate-500 border-b border-slate-100">
+                                          <tr>
+                                            <th className="py-1.5 px-3.5">Meal Plan</th>
+                                            <th className="py-1.5 px-3.5 text-right">Double Rate</th>
+                                            <th className="py-1.5 px-3.5 text-right">Extra Bed</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100 tabular-nums bg-white">
+                                          {group.rates.map((r) => {
+                                            const isDateMatch = matchingRateIds.has(r.id);
+                                            return (
+                                              <tr key={r.id} className={isDateMatch ? 'bg-emerald-50/60' : 'hover:bg-slate-50'}>
+                                                <td className="py-1.5 px-3.5">
+                                                  <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-[10px]">
+                                                    {r.mealPlan}
+                                                  </span>
+                                                </td>
+                                                <td className="py-1.5 px-3.5 text-right font-bold text-slate-900">{formatINR(r.doubleRate)}</td>
+                                                <td className="py-1.5 px-3.5 text-right font-semibold text-slate-700">{formatINR(r.extraBedRate)}</td>
+                                              </tr>
+                                            );
+                                          })}
+                                        </tbody>
+                                      </table>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
                       )}
                     </div>
                     );
