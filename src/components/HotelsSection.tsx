@@ -76,6 +76,51 @@ function ensureHotelWithOptions(hotel: HotelItem): {
   };
 }
 
+function getMasterHotelDropdownEntries(
+  masterHotels: MasterHotel[],
+  destination: string,
+  travelDate?: string
+): Array<{ mh: MasterHotel; label: string; sortRate: number }> {
+  return findMasterHotelsByDestination(masterHotels, destination)
+    .map((mh) => {
+      const activeRates = mh.roomCategories.flatMap((cat) =>
+        filterRatesForTravelDate(cat.rates, travelDate)
+      );
+      const mapRates = activeRates
+        .filter((r) => r.mealPlan === 'MAP')
+        .map((r) => r.doubleRate);
+
+      if (mapRates.length > 0) {
+        const min = Math.min(...mapRates);
+        const max = Math.max(...mapRates);
+        const range = min === max ? formatINR(min) : `${formatINR(min)}–${formatINR(max)}`;
+        return {
+          mh,
+          label: `${mh.hotelName} (${mh.starCategory}) — MAP ${range}`,
+          sortRate: min,
+        };
+      }
+
+      if (activeRates.length > 0) {
+        const lowest = activeRates.reduce((best, cur) =>
+          cur.doubleRate < best.doubleRate ? cur : best
+        );
+        return {
+          mh,
+          label: `${mh.hotelName} (${mh.starCategory}) — ${lowest.mealPlan} ${formatINR(lowest.doubleRate)}`,
+          sortRate: lowest.doubleRate,
+        };
+      }
+
+      return {
+        mh,
+        label: `${mh.hotelName} (${mh.starCategory})`,
+        sortRate: Number.MAX_SAFE_INTEGER,
+      };
+    })
+    .sort((a, b) => a.sortRate - b.sortRate || a.mh.hotelName.localeCompare(b.mh.hotelName));
+}
+
 export const HotelsSection: React.FC<HotelsSectionProps> = ({
   hotels,
   pax,
@@ -540,7 +585,7 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
               const { normalized, options, selectedOptionId } = ensureHotelWithOptions(rawHotel);
               const calc = calculateHotelItemCost(normalized, roomAllocation);
               const activeOption = options.find((o) => o.id === selectedOptionId) || options[0];
-              const destMasterHotels = findMasterHotelsByDestination(masterHotels, normalized.destination);
+              const destMasterEntries = getMasterHotelDropdownEntries(masterHotels, normalized.destination, travelDate);
 
               return (
                 <div
@@ -608,21 +653,21 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
 
                   {/* Master Picker + Hotel Name */}
                   <div className="space-y-1.5">
-                    {destMasterHotels.length > 0 && (
+                    {destMasterEntries.length > 0 && (
                       <select
                         value=""
                         onChange={(e) => {
-                          const mh = destMasterHotels.find((h) => h.id === e.target.value);
-                          if (mh) {
-                            setRateModalTarget({ hotelIndex, optionId: activeOption.id, masterHotel: mh });
+                          const entry = destMasterEntries.find((item) => item.mh.id === e.target.value);
+                          if (entry) {
+                            setRateModalTarget({ hotelIndex, optionId: activeOption.id, masterHotel: entry.mh });
                           }
                         }}
                         className="w-full bg-indigo-50 border border-indigo-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-indigo-800"
                       >
-                        <option value="">Pick from Master ({destMasterHotels.length} in {normalized.destination})…</option>
-                        {destMasterHotels.map((mh) => (
+                        <option value="">Pick from Master ({destMasterEntries.length} in {normalized.destination})…</option>
+                        {destMasterEntries.map(({ mh, label }) => (
                           <option key={mh.id} value={mh.id}>
-                            {mh.hotelName} ({mh.starCategory})
+                            {label}
                           </option>
                         ))}
                       </select>
@@ -748,7 +793,7 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
               const { normalized, options, selectedOptionId } = ensureHotelWithOptions(rawHotel);
               const calc = calculateHotelItemCost(normalized, roomAllocation);
               const activeOption = options.find((o) => o.id === selectedOptionId) || options[0];
-              const destMasterHotels = findMasterHotelsByDestination(masterHotels, normalized.destination);
+              const destMasterEntries = getMasterHotelDropdownEntries(masterHotels, normalized.destination, travelDate);
 
               return (
                 <div
@@ -796,26 +841,26 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({
                         Hotel Name / Master *
                       </label>
                       <div className="flex items-center gap-1.5">
-                        {destMasterHotels.length > 0 && (
+                        {destMasterEntries.length > 0 && (
                           <select
                             value=""
                             onChange={(e) => {
-                              const mh = destMasterHotels.find((h) => h.id === e.target.value);
-                              if (mh) {
+                              const entry = destMasterEntries.find((item) => item.mh.id === e.target.value);
+                              if (entry) {
                                 setRateModalTarget({
                                   hotelIndex,
                                   optionId: activeOption.id,
-                                  masterHotel: mh,
+                                  masterHotel: entry.mh,
                                 });
                               }
                             }}
-                            title={`Pick from ${destMasterHotels.length} master hotel(s) in ${normalized.destination}`}
+                            title={`Pick from ${destMasterEntries.length} master hotel(s) in ${normalized.destination}`}
                             className="bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg px-2 py-1.5 text-xs font-bold text-indigo-800 cursor-pointer focus:outline-none focus:border-indigo-500 max-w-[140px] shrink-0"
                           >
-                            <option value="">Master ({destMasterHotels.length})</option>
-                            {destMasterHotels.map((mh) => (
+                            <option value="">Master ({destMasterEntries.length})</option>
+                            {destMasterEntries.map(({ mh, label }) => (
                               <option key={mh.id} value={mh.id}>
-                                {mh.hotelName} ({mh.starCategory})
+                                {label}
                               </option>
                             ))}
                           </select>
